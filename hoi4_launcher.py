@@ -100,6 +100,10 @@ LOCALES = {
         "log_export_default": "error_filtrado.txt",
         "log_export_empty": "No hay lineas para exportar.",
         "log_export_done": "Registro exportado:\n{0}\n({1} lineas)",
+        "sort_label": "Ordenar:",
+        "sort_alpha": "Alfabético (A-Z)",
+        "sort_played": "Jugados recientemente",
+        "sort_recent": "Recientes primero",
         "search_label": "Buscar:",
         "enable_all": "Activar todos",
         "disable_all": "Desactivar todos",
@@ -185,6 +189,10 @@ LOCALES = {
         "log_export_default": "filtered_errors.txt",
         "log_export_empty": "No lines to export.",
         "log_export_done": "Log exported:\n{0}\n({1} lines)",
+        "sort_label": "Sort:",
+        "sort_alpha": "Alphabetical (A-Z)",
+        "sort_played": "Recently played",
+        "sort_recent": "Most recent first",
         "search_label": "Search:",
         "enable_all": "Enable all",
         "disable_all": "Disable all",
@@ -396,6 +404,10 @@ class ModLauncher:
 
         self.config_window = None
         self._logo_photo = None
+        sort_mods = self.config.get("sort_mods")
+        self.mods_sort_mode = sort_mods if sort_mods in ("alpha", "played") else "alpha"
+        sort_played = self.config.get("sort_played")
+        self.played_sort_mode = sort_played if sort_played in ("recent", "alpha") else "recent"
 
         self._build_ui()
         self._load_mods()
@@ -504,6 +516,7 @@ class ModLauncher:
         self._build_main_list(self.mods_tab)
         self._build_played_list(self.played_tab)
         self._build_logs_tab(self.logs_tab)
+        self._refresh_sort_controls()
 
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             self.root.bind_all(seq, self._on_wheel, add="+")
@@ -608,6 +621,14 @@ class ModLauncher:
                                      highlightbackground="#0f3460", highlightcolor="#e94560",
                                      font=("Segoe UI", 9), width=20)
         self.search_entry.pack(side="left", padx=(4, 10), ipady=2)
+
+        self.mods_sort_label = ttk.Label(bar, text=self.t("sort_label"))
+        self.mods_sort_label.pack(side="left")
+        self.mods_sort_var = tk.StringVar()
+        self.mods_sort_combo = ttk.Combobox(bar, textvariable=self.mods_sort_var,
+                                            state="readonly", width=21)
+        self.mods_sort_combo.pack(side="left", padx=(4, 10))
+        self.mods_sort_combo.bind("<<ComboboxSelected>>", self._on_mods_sort_change)
 
         self.btn_disable_all = ttk.Button(bar, text=self.t("disable_all"),
                                           command=lambda: self._set_all_enabled(False))
@@ -733,8 +754,90 @@ class ModLauncher:
             return
         self._refresh_profile_controls()
 
+    def _on_mods_sort_change(self, event=None):
+        mode = "played" if self.mods_sort_combo.current() == 1 else "alpha"
+        if mode == self.mods_sort_mode:
+            return
+        self.mods_sort_mode = mode
+        self.config["sort_mods"] = mode
+        try:
+            save_config(self.config)
+        except Exception:
+            pass
+        self._render_mod_rows(reset_scroll=True)
+
+    def _on_played_sort_change(self, event=None):
+        mode = "alpha" if self.played_sort_combo.current() == 1 else "recent"
+        if mode == self.played_sort_mode:
+            return
+        self.played_sort_mode = mode
+        self.config["sort_played"] = mode
+        try:
+            save_config(self.config)
+        except Exception:
+            pass
+        sel_key = sel_ts = None
+        if self.current_played_idx is not None and 0 <= self.current_played_idx < len(self.played_items):
+            entry = self.played_items[self.current_played_idx][0]
+            sel_key, sel_ts = entry.get("key"), entry.get("timestamp")
+        self._load_played()
+        self._played_loaded = True
+        if sel_key is not None:
+            for i, (entry, _mod, _thumb) in enumerate(self.played_items):
+                if entry.get("key") == sel_key and entry.get("timestamp") == sel_ts:
+                    self._select_played(i)
+                    break
+            else:
+                if self.played_items:
+                    self.played_panel["detail_title"].config(text=self.t("select_hint"))
+                    self.played_panel["detail_info"].config(text="")
+                    self.played_panel["detail_tags"].config(text="")
+        elif self.played_items:
+            self.played_panel["detail_title"].config(text=self.t("select_hint"))
+            self.played_panel["detail_info"].config(text="")
+            self.played_panel["detail_tags"].config(text="")
+
+    def _refresh_sort_controls(self):
+        self.mods_sort_combo["values"] = [self.t("sort_alpha"), self.t("sort_played")]
+        self.mods_sort_var.set(self.t("sort_played") if self.mods_sort_mode == "played"
+                               else self.t("sort_alpha"))
+        self.played_sort_combo["values"] = [self.t("sort_recent"), self.t("sort_alpha")]
+        self.played_sort_var.set(self.t("sort_alpha") if self.played_sort_mode == "alpha"
+                                 else self.t("sort_recent"))
+
     def _on_filter_change(self):
         self._render_mod_rows(reset_scroll=True)
+
+    @staticmethod
+    def _entry_timestamp(entry):
+        try:
+            return float(entry.get("timestamp", 0) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _mod_history_timestamps(self):
+        stamps = {}
+        for entry in self.config.get("play_history", []):
+            if not isinstance(entry, dict):
+                continue
+            key = entry.get("key")
+            if not key:
+                continue
+            ts = self._entry_timestamp(entry)
+            if ts > stamps.get(key, 0.0):
+                stamps[key] = ts
+        return stamps
+
+    def _sorted_mod_indices(self, indices):
+        if self.mods_sort_mode == "played":
+            stamps = self._mod_history_timestamps()
+
+            def key(idx):
+                mod = self.mods[idx]
+                ts = stamps.get(os.path.basename(mod["filepath"]), 0.0)
+                return (0 if ts > 0 else 1, -ts, mod["name"].casefold(), idx)
+            return sorted(indices, key=key)
+        return sorted(indices, key=lambda idx: (self.mods[idx]["name"].casefold(), idx))
 
     def _visible_mod_indices(self):
         query = self.search_var.get().strip().lower()
@@ -744,7 +847,7 @@ class ModLauncher:
                     and query not in os.path.basename(mod["filepath"]).lower():
                 continue
             visible.append(idx)
-        return visible
+        return self._sorted_mod_indices(visible)
 
     def _set_all_enabled(self, value):
         for idx in self._visible_mod_indices():
@@ -963,6 +1066,13 @@ class ModLauncher:
         self.btn_clear_history = ttk.Button(played_top, text=self.t("clear_history"),
                                             command=self._clear_history)
         self.btn_clear_history.pack(side="left")
+        self.played_sort_var = tk.StringVar()
+        self.played_sort_combo = ttk.Combobox(played_top, textvariable=self.played_sort_var,
+                                              state="readonly", width=20)
+        self.played_sort_combo.pack(side="right")
+        self.played_sort_combo.bind("<<ComboboxSelected>>", self._on_played_sort_change)
+        self.played_sort_label = ttk.Label(played_top, text=self.t("sort_label"))
+        self.played_sort_label.pack(side="right", padx=(0, 4))
 
         self.played_panel = self._build_panels(parent)
 
@@ -1225,6 +1335,9 @@ class ModLauncher:
         self.log_group_chk.config(text=self.t("log_group"))
         self.log_filter_label.config(text=self.t("log_filter_hint"))
         self.search_label.config(text=self.t("search_label"))
+        self.mods_sort_label.config(text=self.t("sort_label"))
+        self.played_sort_label.config(text=self.t("sort_label"))
+        self._refresh_sort_controls()
         self.btn_enable_all.config(text=self.t("enable_all"))
         self.btn_disable_all.config(text=self.t("disable_all"))
         self.profile_label.config(text=self.t("profiles"))
@@ -1419,6 +1532,8 @@ class ModLauncher:
             self._purge_thumbnails()
             self._played_loaded = False
             self._load_played()
+            if self.mods_sort_mode == "played":
+                self._render_mod_rows()
 
     def _purge_thumbnails(self):
         try:
@@ -1445,7 +1560,15 @@ class ModLauncher:
         self._cache_missing_thumbnails(mods_by_key)
 
         self.played_items = []
-        for e in reversed(sorted(hist, key=lambda x: x.get("timestamp", 0))):
+        if self.played_sort_mode == "alpha":
+            ordered = sorted(
+                hist,
+                key=lambda e: ((e.get("name") or os.path.splitext(e.get("key", ""))[0]).casefold(),
+                               -self._entry_timestamp(e), e.get("key", "")),
+            )
+        else:
+            ordered = sorted(hist, key=self._entry_timestamp, reverse=True)
+        for e in ordered:
             mod = mods_by_key.get(e.get("key"))
             self.played_items.append((e, mod, self._resolve_thumbnail(e, mod)))
 
@@ -1574,6 +1697,8 @@ class ModLauncher:
                 self._played_loaded = True
         except Exception:
             pass
+        if self.mods_sort_mode == "played":
+            self._render_mod_rows()
 
     def _find_game_exe(self):
         raw = clean_path(self.game_path) if self.game_path else ""

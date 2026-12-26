@@ -53,6 +53,8 @@ Most installs work out of the box. To change something:
   mod with its thumbnail.
 - **Fast toggling** — click the checkbox, thumbnail, or row to enable/disable a
   mod.
+- **Sorting** — order the mod list alphabetically or by recently played;
+  sort the Played history by play date or alphabetically.
 - **Search and bulk actions** — search mods by name and enable/disable every
   matching mod in one click.
 - **Right-click menu** — right-click any mod to open its folder or `.mod`
