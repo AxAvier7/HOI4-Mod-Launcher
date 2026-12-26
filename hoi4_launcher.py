@@ -91,8 +91,6 @@ LOCALES = {
         "log_export_empty": "No hay lineas para exportar.",
         "log_export_done": "Registro exportado:\n{0}\n({1} lineas)",
         "search_label": "Buscar:",
-        "tag_filter_label": "Tag:",
-        "all_tags": "Todos",
         "enable_all": "Activar todos",
         "disable_all": "Desactivar todos",
         "no_match": "Ningun mod coincide con el filtro.",
@@ -111,6 +109,16 @@ LOCALES = {
         "profile_select_msg": "Selecciona un perfil primero.",
         "profile_applied_title": "Perfil aplicado",
         "profile_applied_msg": "Se aplico el perfil '{0}', pero {1} mod(s) del perfil no estan instalados.",
+        "ctx_open_folder": "Abrir en carpeta",
+        "ctx_open_mod_file": "Abrir archivo .mod",
+        "ctx_enable": "Activar mod",
+        "ctx_disable": "Desactivar mod",
+        "ctx_delete": "Eliminar mod...",
+        "mod_folder_missing": "No se encontro la carpeta o archivo:\n{0}",
+        "delete_title": "Eliminar mod",
+        "delete_confirm_folder": "¿Eliminar el mod '{0}'?\n\nSe borraran permanentemente:\n- {1}\n- {2}\n\nEsta accion no se puede deshacer.",
+        "delete_confirm_file": "¿Eliminar el mod '{0}'?\n\nSe borrara permanentemente:\n- {1}\n\nLa carpeta del mod no esta dentro de la carpeta mod y no se tocara.\nEsta accion no se puede deshacer.",
+        "delete_error": "No se pudo eliminar todo:\n{0}",
     },
     "en": {
         "settings": "Settings",
@@ -168,8 +176,6 @@ LOCALES = {
         "log_export_empty": "No lines to export.",
         "log_export_done": "Log exported:\n{0}\n({1} lines)",
         "search_label": "Search:",
-        "tag_filter_label": "Tag:",
-        "all_tags": "All",
         "enable_all": "Enable all",
         "disable_all": "Disable all",
         "no_match": "No mods match the filter.",
@@ -188,6 +194,16 @@ LOCALES = {
         "profile_select_msg": "Select a profile first.",
         "profile_applied_title": "Profile applied",
         "profile_applied_msg": "Profile '{0}' applied, but {1} mod(s) in it are not installed.",
+        "ctx_open_folder": "Open in folder",
+        "ctx_open_mod_file": "Open .mod file",
+        "ctx_enable": "Enable mod",
+        "ctx_disable": "Disable mod",
+        "ctx_delete": "Delete mod...",
+        "mod_folder_missing": "Folder or file not found:\n{0}",
+        "delete_title": "Delete mod",
+        "delete_confirm_folder": "Delete mod '{0}'?\n\nThis will permanently delete:\n- {1}\n- {2}\n\nThis cannot be undone.",
+        "delete_confirm_file": "Delete mod '{0}'?\n\nThis will permanently delete:\n- {1}\n\nThe mod folder is outside the mod directory and will not be touched.\nThis cannot be undone.",
+        "delete_error": "Could not delete everything:\n{0}",
     },
 }
 
@@ -558,14 +574,6 @@ class ModLauncher:
                                      font=("Segoe UI", 9), width=20)
         self.search_entry.pack(side="left", padx=(4, 10), ipady=2)
 
-        self.tag_label = ttk.Label(bar, text=self.t("tag_filter_label"))
-        self.tag_label.pack(side="left")
-        self.tag_filter_var = tk.StringVar(value=self.t("all_tags"))
-        self.tag_combo = ttk.Combobox(bar, textvariable=self.tag_filter_var,
-                                      state="readonly", width=18)
-        self.tag_combo.pack(side="left", padx=(4, 10))
-        self.tag_combo.bind("<<ComboboxSelected>>", lambda e: self._on_filter_change())
-
         self.btn_disable_all = ttk.Button(bar, text=self.t("disable_all"),
                                           command=lambda: self._set_all_enabled(False))
         self.btn_disable_all.pack(side="right", padx=(4, 0))
@@ -596,6 +604,9 @@ class ModLauncher:
                                              command=self._delete_profile)
         self.btn_profile_delete.pack(side="left")
 
+        self._mod_menu = tk.Menu(self.root, tearoff=0, bg="#16213e", fg="#e0e0e0",
+                                 activebackground="#0f3460", activeforeground="#ffffff",
+                                 font=("Segoe UI", 9))
         self._refresh_profile_controls()
 
     def _refresh_profile_controls(self):
@@ -690,23 +701,12 @@ class ModLauncher:
     def _on_filter_change(self):
         self._render_mod_rows(reset_scroll=True)
 
-    def _refresh_tag_values(self):
-        tags = sorted({tag for mod in self.mods for tag in mod["tags"]}, key=str.lower)
-        values = [self.t("all_tags")] + tags
-        self.tag_combo["values"] = values
-        if self.tag_filter_var.get() not in values:
-            self.tag_filter_var.set(values[0])
-
     def _visible_mod_indices(self):
         query = self.search_var.get().strip().lower()
-        tag = self.tag_filter_var.get()
-        all_tags = self.t("all_tags")
         visible = []
         for idx, mod in enumerate(self.mods):
             if query and query not in mod["name"].lower() \
                     and query not in os.path.basename(mod["filepath"]).lower():
-                continue
-            if tag != all_tags and tag not in mod["tags"]:
                 continue
             visible.append(idx)
         return visible
@@ -770,17 +770,157 @@ class ModLauncher:
             name_lbl.pack(side="left", fill="x", expand=True)
 
             def toggle_and_select(event, i=idx):
-                self.enabled_vars[i].set(not self.enabled_vars[i].get())
-                self._update_status()
+                self._toggle_mod(i)
+
+            def show_context(event, i=idx):
                 self._select_mod(i)
+                self._show_mod_menu(event, i)
+                return "break"
 
             if lbl is not None:
                 lbl.bind("<Button-1>", toggle_and_select)
+                lbl.bind("<Button-3>", show_context)
             row.bind("<Button-1>", toggle_and_select)
+            row.bind("<Button-3>", show_context)
             name_lbl.bind("<Button-1>", toggle_and_select)
+            name_lbl.bind("<Button-3>", show_context)
+            cb.bind("<Button-3>", show_context)
 
         if reset_scroll:
             self.main_panel["canvas"].yview_moveto(0)
+
+    def _toggle_mod(self, idx):
+        var = self.enabled_vars.get(idx)
+        if var is None:
+            return
+        var.set(not var.get())
+        self._update_status()
+        self._select_mod(idx)
+
+    def _populate_mod_menu(self, idx):
+        menu = self._mod_menu
+        menu.delete(0, "end")
+        menu.add_command(label=self.t("ctx_open_folder"),
+                         command=lambda: self._open_mod_folder(idx))
+        menu.add_command(label=self.t("ctx_open_mod_file"),
+                         command=lambda: self._open_mod_file(idx))
+        menu.add_separator()
+        if self.enabled_vars[idx].get():
+            menu.add_command(label=self.t("ctx_disable"),
+                             command=lambda: self._toggle_mod(idx))
+        else:
+            menu.add_command(label=self.t("ctx_enable"),
+                             command=lambda: self._toggle_mod(idx))
+        menu.add_separator()
+        menu.add_command(label=self.t("ctx_delete"),
+                         command=lambda: self._delete_mod(idx))
+
+    def _show_mod_menu(self, event, idx):
+        if not (0 <= idx < len(self.mods)):
+            return
+        self._populate_mod_menu(idx)
+        try:
+            self._mod_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            self._mod_menu.grab_release()
+
+    def _mod_folder_path(self, mod):
+        raw = (mod.get("path") or "").strip().strip('"').strip("'")
+        if raw:
+            p = Path(raw)
+            if not p.is_absolute():
+                p = self.docs_path / raw
+            return p
+        return self.mod_dir / Path(mod["filepath"]).stem
+
+    @staticmethod
+    def _is_inside(child, parent):
+        try:
+            child_r = child.resolve()
+            parent_r = parent.resolve()
+            return child_r != parent_r and parent_r in child_r.parents
+        except Exception:
+            return False
+
+    def _open_mod_folder(self, idx):
+        if not (0 <= idx < len(self.mods)):
+            return
+        folder = self._mod_folder_path(self.mods[idx])
+        try:
+            if folder.is_dir():
+                os.startfile(str(folder))
+                return
+            mod_file = Path(self.mods[idx]["filepath"])
+            if mod_file.is_file():
+                subprocess.Popen(["explorer", "/select,", str(mod_file)])
+                return
+            messagebox.showwarning(self.t("error_title"),
+                                   self.t("mod_folder_missing").format(folder))
+        except Exception as e:
+            messagebox.showerror(self.t("error_title"), str(e))
+
+    def _open_mod_file(self, idx):
+        if not (0 <= idx < len(self.mods)):
+            return
+        mod_file = Path(self.mods[idx]["filepath"])
+        if not mod_file.is_file():
+            messagebox.showwarning(self.t("error_title"),
+                                   self.t("mod_folder_missing").format(mod_file))
+            return
+        try:
+            os.startfile(str(mod_file))
+        except Exception as e:
+            messagebox.showerror(self.t("error_title"), str(e))
+
+    def _delete_mod(self, idx):
+        if not (0 <= idx < len(self.mods)):
+            return
+        mod = self.mods[idx]
+        mod_file = Path(mod["filepath"])
+        folder = self._mod_folder_path(mod)
+        delete_folder = folder.is_dir() and self._is_inside(folder, self.mod_dir)
+        if delete_folder:
+            msg = self.t("delete_confirm_folder").format(mod["name"], mod_file.name, str(folder))
+        else:
+            msg = self.t("delete_confirm_file").format(mod["name"], mod_file.name)
+        if not messagebox.askyesno(self.t("delete_title"), msg, parent=self.root):
+            return
+
+        selected = self._current_selection() if self._is_dirty() else None
+        errors = []
+        if delete_folder:
+            try:
+                shutil.rmtree(folder)
+            except Exception as e:
+                errors.append(str(e))
+        if mod_file.exists():
+            try:
+                mod_file.unlink()
+            except Exception as e:
+                errors.append(str(e))
+        if errors:
+            messagebox.showerror(self.t("error_title"),
+                                 self.t("delete_error").format("\n".join(errors)))
+
+        key = mod["key"]
+        profiles_changed = False
+        for pname, keys in self.profiles.items():
+            if key in keys:
+                self.profiles[pname] = [k for k in keys if k != key]
+                profiles_changed = True
+        if profiles_changed:
+            self.config["profiles"] = self.profiles
+            try:
+                save_config(self.config)
+            except Exception:
+                pass
+
+        self._played_loaded = False
+        self._load_mods()
+        if selected is not None:
+            for i, m in enumerate(self.mods):
+                self.enabled_vars[i].set(m["key"] in selected)
+            self._update_status()
 
     def _build_played_list(self, parent):
         played_top = ttk.Frame(parent)
@@ -1050,7 +1190,6 @@ class ModLauncher:
         self.log_group_chk.config(text=self.t("log_group"))
         self.log_filter_label.config(text=self.t("log_filter_hint"))
         self.search_label.config(text=self.t("search_label"))
-        self.tag_label.config(text=self.t("tag_filter_label"))
         self.btn_enable_all.config(text=self.t("enable_all"))
         self.btn_disable_all.config(text=self.t("disable_all"))
         self.profile_label.config(text=self.t("profiles"))
@@ -1080,7 +1219,6 @@ class ModLauncher:
         for idx, mod in enumerate(self.mods):
             self.enabled_vars[idx] = tk.BooleanVar(value=mod["key"] in enabled_mods)
 
-        self._refresh_tag_values()
         if self.mods:
             self.main_panel["detail_title"].config(text=self.t("select_hint"))
             self.main_panel["detail_info"].config(text="")

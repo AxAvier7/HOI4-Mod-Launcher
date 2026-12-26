@@ -53,8 +53,10 @@ Most installs work out of the box. To change something:
   mod with its thumbnail.
 - **Fast toggling** — click the checkbox, thumbnail, or row to enable/disable a
   mod.
-- **Search and filters** — search mods by name, filter by tag, and
-  enable/disable every visible mod in one click.
+- **Search and bulk actions** — search mods by name and enable/disable every
+  matching mod in one click.
+- **Right-click menu** — right-click any mod to open its folder or `.mod`
+  file, toggle it, or delete it (with confirmation).
 - **Mod profiles** — save your current selection under a name (e.g.
   "Multiplayer", "Vanilla+") and apply it later with one click. Stored in
   `config.json`.
