@@ -61,9 +61,14 @@ Most installs work out of the box. To change something:
 - **Mod details** — click any mod to see its version, supported game version,
   tags, and replace paths.
 - **Save configuration** — writes your selection to `dlc_load.json` so the game
-  loads those mods on startup.
+  loads those mods on startup. The Save button shows `*` while there are
+  unsaved changes.
+- **Save & Launch** — save the current selection and start the game in one
+  click.
+- **Unsaved-change protection** — warns before closing with unsaved changes,
+  and offers to save first when launching.
 - **Launch the game** — start HOI4 straight from the launcher.
-- **Played mods history** — a second tab remembers every mod you have saved,
+- **Played mods history** — a second tab remembers every mod you launched,
   with the date you last played it.
 - **Error log viewer** — a third tab reads `logs/error.log` and lets you filter
   script, GFX, or missing-asset errors caused by your mods.

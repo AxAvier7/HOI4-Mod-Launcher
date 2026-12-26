@@ -39,6 +39,10 @@ LOCALES = {
         "save": "Guardar",
         "refresh": "Actualizar",
         "launch_game": "Lanzar Juego",
+        "save_launch": "Guardar y lanzar",
+        "unsaved_title": "Cambios sin guardar",
+        "unsaved_close_msg": "Tienes cambios sin guardar.\n¿Cerrar de todas formas?",
+        "unsaved_launch_msg": "Tienes cambios sin guardar.\n\nSi: guardar y lanzar\nNo: lanzar sin guardar\nCancelar: volver",
         "mods_enabled": "Mods habilitados",
         "saved_title": "Guardado",
         "saved_msg": "Configuracion guardada.\n{0} mod(s) habilitado(s).",
@@ -64,7 +68,7 @@ LOCALES = {
         "tab_mods": "Mods",
         "tab_played": "Jugados",
         "no_played": "Aun no has jugado ningun mod.",
-        "no_played_detail": "Los mods que habilites y guardes apareceran aqui.",
+        "no_played_detail": "Los mods que habilites y lances apareceran aqui.",
         "played_at": "Jugado",
         "clear_history": "Limpiar historial",
         "tab_logs": "Errores",
@@ -104,6 +108,10 @@ LOCALES = {
         "save": "Save",
         "refresh": "Refresh",
         "launch_game": "Launch Game",
+        "save_launch": "Save & Launch",
+        "unsaved_title": "Unsaved changes",
+        "unsaved_close_msg": "You have unsaved changes.\nClose anyway?",
+        "unsaved_launch_msg": "You have unsaved changes.\n\nYes: save and launch\nNo: launch without saving\nCancel: go back",
         "mods_enabled": "Mods enabled",
         "saved_title": "Saved",
         "saved_msg": "Configuration saved.\n{0} mod(s) enabled.",
@@ -129,7 +137,7 @@ LOCALES = {
         "tab_mods": "Mods",
         "tab_played": "Played",
         "no_played": "You haven't played any mod yet.",
-        "no_played_detail": "Mods you enable and save will appear here.",
+        "no_played_detail": "Mods you enable and launch will appear here.",
         "played_at": "Played",
         "clear_history": "Clear history",
         "tab_logs": "Errors",
@@ -318,6 +326,7 @@ class ModLauncher:
 
         self.mods = []
         self.enabled_vars = {}
+        self._saved_mods = set()
         self.current_detail_idx = None
         self._thumb_cache = {}
         self._list_canvases = []
@@ -344,6 +353,7 @@ class ModLauncher:
 
         self._build_ui()
         self._load_mods()
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def t(self, key):
         return LOCALES.get(self.lang, LOCALES["es"]).get(key, key)
@@ -439,6 +449,9 @@ class ModLauncher:
 
         self.btn_save = ttk.Button(btn_frame, text=self.t("save"), command=self._save)
         self.btn_save.pack(side="left", padx=(0, 5))
+        self.btn_save_launch = ttk.Button(btn_frame, text=self.t("save_launch"),
+                                          command=self._save_and_launch)
+        self.btn_save_launch.pack(side="left", padx=5)
         self.btn_refresh = ttk.Button(btn_frame, text=self.t("refresh"), command=self._load_mods)
         self.btn_refresh.pack(side="left", padx=5)
         self.btn_launch = ttk.Button(btn_frame, text=self.t("launch_game"), command=self._launch_game)
@@ -898,7 +911,7 @@ class ModLauncher:
 
     def _update_ui_texts(self):
         self.btn_settings.config(text=self.t("settings"))
-        self.btn_save.config(text=self.t("save"))
+        self.btn_save_launch.config(text=self.t("save_launch"))
         self.btn_refresh.config(text=self.t("refresh"))
         self.btn_launch.config(text=self.t("launch_game"))
         self.btn_clear_history.config(text=self.t("clear_history"))
@@ -934,6 +947,7 @@ class ModLauncher:
 
         self.mods = scan_mods(self.mod_dir)
         enabled_mods = self._read_enabled()
+        self._saved_mods = set(enabled_mods)
 
         for idx, mod in enumerate(self.mods):
             self.enabled_vars[idx] = tk.BooleanVar(value=mod["key"] in enabled_mods)
@@ -944,6 +958,7 @@ class ModLauncher:
             self.main_panel["detail_info"].config(text="")
             self.main_panel["detail_tags"].config(text="")
         self._render_mod_rows(reset_scroll=True)
+        self._update_status()
 
     def _read_enabled(self):
         if self.dlc_path.exists():
@@ -984,14 +999,24 @@ class ModLauncher:
         total = len(self.mods)
         enabled = sum(1 for v in self.enabled_vars.values() if v.get())
         self.status_var.set(f"{self.t('mods_enabled')}: {enabled} / {total}")
+        self._update_dirty_state()
 
-    def _save(self):
+    def _current_selection(self):
+        return {self.mods[idx]["key"] for idx, var in self.enabled_vars.items() if var.get()}
+
+    def _is_dirty(self):
+        installed = {mod["key"] for mod in self.mods}
+        return self._current_selection() != (self._saved_mods & installed)
+
+    def _update_dirty_state(self):
+        text = self.t("save") + (" *" if self._is_dirty() else "")
+        self.btn_save.config(text=text)
+
+    def _write_dlc_load(self):
         enabled_mods = []
         for idx, var in self.enabled_vars.items():
             if var.get():
-                mod = self.mods[idx]
-                enabled_mods.append(mod["key"])
-                self._record_played(mod)
+                enabled_mods.append(self.mods[idx]["key"])
 
         data = {
             "enabled_mods": enabled_mods,
@@ -1002,11 +1027,23 @@ class ModLauncher:
             with open(self.dlc_path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
             save_config(self.config)
-            self._played_loaded = False
-            messagebox.showinfo(self.t("saved_title"),
-                                self.t("saved_msg").format(len(enabled_mods)))
         except Exception as e:
             messagebox.showerror(self.t("error_title"), self.t("save_error").format(e))
+            return False
+        self._saved_mods = set(enabled_mods)
+        self._update_status()
+        return True
+
+    def _save(self):
+        if self._write_dlc_load():
+            messagebox.showinfo(self.t("saved_title"),
+                                self.t("saved_msg").format(len(self._current_selection())))
+
+    def _on_close(self):
+        if self._is_dirty() and not messagebox.askyesno(
+                self.t("unsaved_title"), self.t("unsaved_close_msg"), parent=self.root):
+            return
+        self.root.destroy()
 
     def _history(self):
         return self.config.setdefault("play_history", [])
@@ -1185,13 +1222,57 @@ class ModLauncher:
 
     def _launch_game(self):
         exe = self._find_game_exe()
-        if exe:
-            try:
-                subprocess.Popen([str(exe)], cwd=str(exe.parent))
-            except Exception as e:
-                messagebox.showerror(self.t("error_title"), self.t("launch_error").format(e))
-        else:
+        if not exe:
             messagebox.showwarning(self.t("game_not_found_title"), self.t("game_not_found_msg"))
+            return
+        if self._is_dirty():
+            answer = messagebox.askyesnocancel(self.t("unsaved_title"),
+                                               self.t("unsaved_launch_msg"))
+            if answer is None:
+                return
+            if answer and not self._write_dlc_load():
+                return
+        self._launch_exe(exe)
+
+    def _save_and_launch(self):
+        exe = self._find_game_exe()
+        if not exe:
+            messagebox.showwarning(self.t("game_not_found_title"), self.t("game_not_found_msg"))
+            return
+        if not self._write_dlc_load():
+            return
+        self._launch_exe(exe)
+
+    def _launch_exe(self, exe):
+        try:
+            subprocess.Popen([str(exe)], cwd=str(exe.parent))
+        except Exception as e:
+            messagebox.showerror(self.t("error_title"), self.t("launch_error").format(e))
+            return
+        self._record_played_saved()
+
+    def _record_played_saved(self):
+        """Records the mods in dlc_load.json as played after a successful launch."""
+        mods_by_key = {mod["key"]: mod for mod in self.mods}
+        recorded = False
+        for key in sorted(self._saved_mods):
+            mod = mods_by_key.get(key)
+            if mod:
+                self._record_played(mod)
+                recorded = True
+        if not recorded:
+            return
+        try:
+            save_config(self.config)
+        except Exception:
+            pass
+        self._played_loaded = False
+        try:
+            if self.notebook.index(self.notebook.select()) == 1:
+                self._load_played()
+                self._played_loaded = True
+        except Exception:
+            pass
 
     def _find_game_exe(self):
         raw = clean_path(self.game_path) if self.game_path else ""
