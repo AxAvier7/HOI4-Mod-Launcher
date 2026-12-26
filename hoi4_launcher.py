@@ -21,6 +21,16 @@ else:
 
 CONFIG_PATH = BASE_DIR / "config.json"
 
+
+def resource_path(*parts):
+    """Path to a bundled data file, both from source and from a frozen exe."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        base = Path(sys._MEIPASS)
+    else:
+        base = BASE_DIR
+    return base.joinpath(*parts)
+
+
 DEFAULT_DOCS = Path.home() / "Documents" / "Paradox Interactive" / "Hearts of Iron IV"
 MOD_DIR_NAME = "mod"
 JSON_NAME = "dlc_load.json"
@@ -384,6 +394,7 @@ class ModLauncher:
         self._log_display_lines = []
 
         self.config_window = None
+        self._logo_photo = None
 
         self._build_ui()
         self._load_mods()
@@ -404,6 +415,17 @@ class ModLauncher:
             except Exception:
                 return None
         return None
+
+    def _load_logo(self, height=54):
+        try:
+            img = Image.open(resource_path("assets", "logo.png")).convert("RGBA")
+            width = max(1, round(img.width * height / img.height))
+            img = img.resize((width, height), Image.LANCZOS)
+            bg = Image.new("RGBA", img.size, (26, 26, 46, 255))
+            bg.alpha_composite(img)
+            return ImageTk.PhotoImage(bg.convert("RGB"))
+        except Exception:
+            return None
 
     def _build_ui(self):
         style = ttk.Style()
@@ -449,7 +471,11 @@ class ModLauncher:
 
         header = ttk.Frame(self.root)
         header.pack(fill="x", padx=10, pady=(10, 5))
-        ttk.Label(header, text="HOI4 Mod Launcher", style="Header.TLabel").pack(side="left")
+        self._logo_photo = self._load_logo(54)
+        if self._logo_photo is not None:
+            ttk.Label(header, image=self._logo_photo, style="Header.TLabel").pack(side="left")
+        else:
+            ttk.Label(header, text="HOI4 Mod Launcher", style="Header.TLabel").pack(side="left")
         self.btn_settings = ttk.Button(header, text=self.t("settings"), style="Config.TButton",
                                        command=self._open_config)
         self.btn_settings.pack(side="right")

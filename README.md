@@ -144,13 +144,15 @@ PyInstaller and outputs `dist/HOI4 Mod Launcher.exe`:
 
 ```
 pyinstaller --onefile --noconsole --name "HOI4 Mod Launcher" \
+    --add-data "assets/logo.png;assets" \
     --exclude-module unittest --exclude-module email \
     --exclude-module http --exclude-module xml --exclude-module pydoc \
     hoi4_launcher.py
 ```
 
 When frozen, the app resolves its data directory from the executable's location
-instead of `__file__`, so settings persist between runs.
+instead of `__file__`, so settings persist between runs. The header wordmark
+lives in `assets/logo.png` and is bundled into the exe with `--add-data`.
 
 </details>
 

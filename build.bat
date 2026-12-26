@@ -33,6 +33,7 @@ python -m PyInstaller ^
     --onefile ^
     --noconsole ^
     --name "HOI4 Mod Launcher" ^
+    --add-data "assets\logo.png;assets" ^
     --exclude-module unittest ^
     --exclude-module email ^
     --exclude-module http ^
