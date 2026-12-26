@@ -10,6 +10,9 @@ env/
 config.json
 *.local.json
 
+# --- Notas locales (no se suben a GitHub) ---
+ToDo.txt
+
 # --- PyInstaller ---
 build/
 dist/

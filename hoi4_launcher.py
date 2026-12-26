@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
 from pathlib import Path
 from PIL import Image, ImageTk
 
@@ -77,6 +77,27 @@ LOCALES = {
         "log_read_error": "No se pudo leer el registro.",
         "log_stats": "{0} lineas | {1} | modificado {2}",
         "log_filtered": "{0} de {1} lineas",
+        "search_label": "Buscar:",
+        "tag_filter_label": "Tag:",
+        "all_tags": "Todos",
+        "enable_all": "Activar todos",
+        "disable_all": "Desactivar todos",
+        "no_match": "Ningun mod coincide con el filtro.",
+        "profiles": "Perfiles:",
+        "profile_apply": "Aplicar",
+        "profile_save": "Guardar...",
+        "profile_update": "Sobrescribir",
+        "profile_delete": "Eliminar",
+        "profile_save_title": "Guardar perfil",
+        "profile_name_prompt": "Nombre del perfil:",
+        "profile_overwrite_title": "Sobrescribir perfil",
+        "profile_overwrite_msg": "Ya existe el perfil '{0}'.\n¿Sobrescribirlo?",
+        "profile_delete_title": "Eliminar perfil",
+        "profile_delete_msg": "¿Eliminar el perfil '{0}'?",
+        "profile_select_title": "Perfiles",
+        "profile_select_msg": "Selecciona un perfil primero.",
+        "profile_applied_title": "Perfil aplicado",
+        "profile_applied_msg": "Se aplico el perfil '{0}', pero {1} mod(s) del perfil no estan instalados.",
     },
     "en": {
         "settings": "Settings",
@@ -121,6 +142,27 @@ LOCALES = {
         "log_read_error": "Could not read the log.",
         "log_stats": "{0} lines | {1} | modified {2}",
         "log_filtered": "{0} of {1} lines",
+        "search_label": "Search:",
+        "tag_filter_label": "Tag:",
+        "all_tags": "All",
+        "enable_all": "Enable all",
+        "disable_all": "Disable all",
+        "no_match": "No mods match the filter.",
+        "profiles": "Profiles:",
+        "profile_apply": "Apply",
+        "profile_save": "Save...",
+        "profile_update": "Overwrite",
+        "profile_delete": "Delete",
+        "profile_save_title": "Save profile",
+        "profile_name_prompt": "Profile name:",
+        "profile_overwrite_title": "Overwrite profile",
+        "profile_overwrite_msg": "Profile '{0}' already exists.\nOverwrite it?",
+        "profile_delete_title": "Delete profile",
+        "profile_delete_msg": "Delete profile '{0}'?",
+        "profile_select_title": "Profiles",
+        "profile_select_msg": "Select a profile first.",
+        "profile_applied_title": "Profile applied",
+        "profile_applied_msg": "Profile '{0}' applied, but {1} mod(s) in it are not installed.",
     },
 }
 
@@ -214,6 +256,7 @@ def scan_mods(mod_dir):
         return mods
     for f in sorted(mod_dir.glob("*.mod")):
         info = parse_mod_file(f)
+        info["key"] = "mod/" + f.name
         info["thumbnail"] = _find_thumbnail(mod_dir, info)
         mods.append(info)
     return mods
@@ -276,9 +319,18 @@ class ModLauncher:
         self.mods = []
         self.enabled_vars = {}
         self.current_detail_idx = None
-        self.thumb_refs = []
+        self._thumb_cache = {}
         self._list_canvases = []
         self.thumbs_dir = BASE_DIR / THUMBS_DIR_NAME
+
+        profiles = self.config.get("profiles")
+        if not isinstance(profiles, dict):
+            profiles = {}
+        self.profiles = {
+            str(name): [str(k) for k in keys]
+            for name, keys in profiles.items() if isinstance(keys, list)
+        }
+        self.config["profiles"] = self.profiles
 
         self.played_items = []
         self.played_thumb_refs = []
@@ -338,6 +390,18 @@ class ModLauncher:
         style.map("TNotebook.Tab",
                    background=[("selected", BTN_BG)],
                    foreground=[("selected", "#ffffff")])
+        style.configure("TCombobox", fieldbackground="#16213e", background=BTN_BG,
+                        foreground=FG, arrowcolor=FG, font=("Segoe UI", 9))
+        style.map("TCombobox",
+                   fieldbackground=[("readonly", "#16213e"), ("disabled", BG)],
+                   foreground=[("readonly", FG), ("disabled", "#666")],
+                   selectbackground=[("readonly", "#16213e")],
+                   selectforeground=[("readonly", FG)],
+                   background=[("readonly", BTN_BG), ("active", "#1a4a8a"), ("disabled", BG)])
+        self.root.option_add("*TCombobox*Listbox.background", "#16213e")
+        self.root.option_add("*TCombobox*Listbox.foreground", FG)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", BTN_BG)
+        self.root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
 
         header = ttk.Frame(self.root)
         header.pack(fill="x", padx=10, pady=(10, 5))
@@ -445,7 +509,247 @@ class ModLauncher:
         }
 
     def _build_main_list(self, parent):
+        self._build_mod_toolbar(parent)
         self.main_panel = self._build_panels(parent)
+
+    def _build_mod_toolbar(self, parent):
+        bar = ttk.Frame(parent, padding=(8, 6, 8, 2))
+        bar.pack(fill="x")
+
+        self.search_label = ttk.Label(bar, text=self.t("search_label"))
+        self.search_label.pack(side="left")
+        self.search_var = tk.StringVar()
+        self.search_var.trace_add("write", lambda *a: self._on_filter_change())
+        self.search_entry = tk.Entry(bar, textvariable=self.search_var, bg="#16213e",
+                                     fg="#e0e0e0", insertbackground="#e0e0e0",
+                                     relief="flat", highlightthickness=1,
+                                     highlightbackground="#0f3460", highlightcolor="#e94560",
+                                     font=("Segoe UI", 9), width=20)
+        self.search_entry.pack(side="left", padx=(4, 10), ipady=2)
+
+        self.tag_label = ttk.Label(bar, text=self.t("tag_filter_label"))
+        self.tag_label.pack(side="left")
+        self.tag_filter_var = tk.StringVar(value=self.t("all_tags"))
+        self.tag_combo = ttk.Combobox(bar, textvariable=self.tag_filter_var,
+                                      state="readonly", width=18)
+        self.tag_combo.pack(side="left", padx=(4, 10))
+        self.tag_combo.bind("<<ComboboxSelected>>", lambda e: self._on_filter_change())
+
+        self.btn_disable_all = ttk.Button(bar, text=self.t("disable_all"),
+                                          command=lambda: self._set_all_enabled(False))
+        self.btn_disable_all.pack(side="right", padx=(4, 0))
+        self.btn_enable_all = ttk.Button(bar, text=self.t("enable_all"),
+                                         command=lambda: self._set_all_enabled(True))
+        self.btn_enable_all.pack(side="right", padx=(4, 0))
+
+        pbar = ttk.Frame(parent, padding=(8, 2, 8, 4))
+        pbar.pack(fill="x")
+
+        self.profile_label = ttk.Label(pbar, text=self.t("profiles"))
+        self.profile_label.pack(side="left")
+        self.profile_var = tk.StringVar()
+        self.profile_combo = ttk.Combobox(pbar, textvariable=self.profile_var,
+                                          state="readonly", width=22)
+        self.profile_combo.pack(side="left", padx=(4, 8))
+
+        self.btn_profile_apply = ttk.Button(pbar, text=self.t("profile_apply"),
+                                            command=self._apply_profile)
+        self.btn_profile_apply.pack(side="left", padx=(0, 4))
+        self.btn_profile_save = ttk.Button(pbar, text=self.t("profile_save"),
+                                           command=self._save_profile_dialog)
+        self.btn_profile_save.pack(side="left", padx=(0, 4))
+        self.btn_profile_update = ttk.Button(pbar, text=self.t("profile_update"),
+                                             command=self._update_profile)
+        self.btn_profile_update.pack(side="left", padx=(0, 4))
+        self.btn_profile_delete = ttk.Button(pbar, text=self.t("profile_delete"),
+                                             command=self._delete_profile)
+        self.btn_profile_delete.pack(side="left")
+
+        self._refresh_profile_controls()
+
+    def _refresh_profile_controls(self):
+        names = list(self.profiles.keys())
+        self.profile_combo["values"] = names
+        self.profile_combo.config(state="readonly" if names else "disabled")
+        if names:
+            if self.profile_var.get() not in names:
+                self.profile_var.set(names[0])
+            state = "normal"
+        else:
+            self.profile_var.set("")
+            state = "disabled"
+        for btn in (self.btn_profile_apply, self.btn_profile_update, self.btn_profile_delete):
+            btn.config(state=state)
+
+    def _get_selected_profile(self):
+        name = self.profile_var.get()
+        return name if name in self.profiles else None
+
+    def _store_current_profile(self, name):
+        self.profiles[name] = [
+            self.mods[idx]["key"]
+            for idx, var in sorted(self.enabled_vars.items()) if var.get()
+        ]
+        self.config["profiles"] = self.profiles
+        try:
+            save_config(self.config)
+        except Exception as e:
+            messagebox.showerror(self.t("error_title"), self.t("save_error").format(e))
+            return False
+        self._refresh_profile_controls()
+        self.profile_var.set(name)
+        return True
+
+    def _apply_profile(self):
+        name = self._get_selected_profile()
+        if not name:
+            messagebox.showwarning(self.t("profile_select_title"), self.t("profile_select_msg"))
+            return
+        keys = set(self.profiles.get(name, []))
+        for idx, var in self.enabled_vars.items():
+            var.set(self.mods[idx]["key"] in keys)
+        self._update_status()
+        installed = {mod["key"] for mod in self.mods}
+        missing = [k for k in keys if k not in installed]
+        if missing:
+            messagebox.showinfo(self.t("profile_applied_title"),
+                                self.t("profile_applied_msg").format(name, len(missing)))
+
+    def _save_profile_dialog(self):
+        name = simpledialog.askstring(self.t("profile_save_title"),
+                                      self.t("profile_name_prompt"), parent=self.root)
+        if name is None:
+            return
+        name = name.strip()
+        if not name:
+            return
+        if name in self.profiles:
+            if not messagebox.askyesno(self.t("profile_overwrite_title"),
+                                       self.t("profile_overwrite_msg").format(name)):
+                return
+        self._store_current_profile(name)
+
+    def _update_profile(self):
+        name = self._get_selected_profile()
+        if not name:
+            messagebox.showwarning(self.t("profile_select_title"), self.t("profile_select_msg"))
+            return
+        if not messagebox.askyesno(self.t("profile_overwrite_title"),
+                                   self.t("profile_overwrite_msg").format(name)):
+            return
+        self._store_current_profile(name)
+
+    def _delete_profile(self):
+        name = self._get_selected_profile()
+        if not name:
+            messagebox.showwarning(self.t("profile_select_title"), self.t("profile_select_msg"))
+            return
+        if not messagebox.askyesno(self.t("profile_delete_title"),
+                                   self.t("profile_delete_msg").format(name)):
+            return
+        self.profiles.pop(name, None)
+        self.config["profiles"] = self.profiles
+        try:
+            save_config(self.config)
+        except Exception as e:
+            messagebox.showerror(self.t("error_title"), self.t("save_error").format(e))
+            return
+        self._refresh_profile_controls()
+
+    def _on_filter_change(self):
+        self._render_mod_rows(reset_scroll=True)
+
+    def _refresh_tag_values(self):
+        tags = sorted({tag for mod in self.mods for tag in mod["tags"]}, key=str.lower)
+        values = [self.t("all_tags")] + tags
+        self.tag_combo["values"] = values
+        if self.tag_filter_var.get() not in values:
+            self.tag_filter_var.set(values[0])
+
+    def _visible_mod_indices(self):
+        query = self.search_var.get().strip().lower()
+        tag = self.tag_filter_var.get()
+        all_tags = self.t("all_tags")
+        visible = []
+        for idx, mod in enumerate(self.mods):
+            if query and query not in mod["name"].lower() \
+                    and query not in os.path.basename(mod["filepath"]).lower():
+                continue
+            if tag != all_tags and tag not in mod["tags"]:
+                continue
+            visible.append(idx)
+        return visible
+
+    def _set_all_enabled(self, value):
+        for idx in self._visible_mod_indices():
+            self.enabled_vars[idx].set(value)
+        self._update_status()
+
+    def _get_thumb_photo(self, idx, thumb_path):
+        if idx in self._thumb_cache:
+            return self._thumb_cache[idx]
+        photo = None
+        if thumb_path:
+            try:
+                img = Image.open(thumb_path)
+                img = img.resize((THUMB_SIZE, THUMB_SIZE), Image.LANCZOS)
+                photo = ImageTk.PhotoImage(img)
+            except Exception:
+                photo = None
+        self._thumb_cache[idx] = photo
+        return photo
+
+    def _render_mod_rows(self, reset_scroll=False):
+        frame = self.main_panel["mod_frame"]
+        for w in frame.winfo_children():
+            w.destroy()
+
+        if not self.mods:
+            self.main_panel["detail_title"].config(text=self.t("no_mods"))
+            self.main_panel["detail_info"].config(text=self.t("no_mods_detail"))
+            self.main_panel["detail_tags"].config(text="")
+            self._update_status()
+            return
+
+        visible = self._visible_mod_indices()
+        if not visible:
+            tk.Label(frame, text=self.t("no_match"), bg="#1a1a2e", fg="#888",
+                     font=("Segoe UI", 10), pady=20).pack(fill="x")
+
+        for idx in visible:
+            mod = self.mods[idx]
+            var = self.enabled_vars[idx]
+            row = tk.Frame(frame, bg="#1a1a2e", pady=4)
+            row.pack(fill="x", padx=4)
+
+            cb = tk.Checkbutton(row, variable=var, bg="#1a1a2e", fg="#e0e0e0",
+                                selectcolor="#0f3460", activebackground="#1a1a2e",
+                                activeforeground="#e94560", width=2,
+                                command=self._update_status)
+            cb.pack(side="left", padx=(0, 6))
+
+            photo = self._get_thumb_photo(idx, mod.get("thumbnail"))
+            lbl = None
+            if photo is not None:
+                lbl = tk.Label(row, image=photo, bg="#1a1a2e", cursor="hand2")
+                lbl.pack(side="left", padx=(0, 8))
+
+            name_lbl = tk.Label(row, text=mod["name"], bg="#1a1a2e", fg="#e0e0e0",
+                                font=("Segoe UI", 12, "bold"), anchor="w", cursor="hand2")
+            name_lbl.pack(side="left", fill="x", expand=True)
+
+            def toggle_and_select(event, i=idx):
+                self.enabled_vars[i].set(not self.enabled_vars[i].get())
+                self._update_status()
+                self._select_mod(i)
+
+            if lbl is not None:
+                lbl.bind("<Button-1>", toggle_and_select)
+            row.bind("<Button-1>", toggle_and_select)
+            name_lbl.bind("<Button-1>", toggle_and_select)
+
+        if reset_scroll:
+            self.main_panel["canvas"].yview_moveto(0)
 
     def _build_played_list(self, parent):
         played_top = ttk.Frame(parent)
@@ -604,6 +908,15 @@ class ModLauncher:
         self.btn_log_reload.config(text=self.t("log_reload"))
         self.btn_log_folder.config(text=self.t("log_open_folder"))
         self.log_filter_label.config(text=self.t("log_filter_hint"))
+        self.search_label.config(text=self.t("search_label"))
+        self.tag_label.config(text=self.t("tag_filter_label"))
+        self.btn_enable_all.config(text=self.t("enable_all"))
+        self.btn_disable_all.config(text=self.t("disable_all"))
+        self.profile_label.config(text=self.t("profiles"))
+        self.btn_profile_apply.config(text=self.t("profile_apply"))
+        self.btn_profile_save.config(text=self.t("profile_save"))
+        self.btn_profile_update.config(text=self.t("profile_update"))
+        self.btn_profile_delete.config(text=self.t("profile_delete"))
         if self._log_loaded:
             self._render_log()
         for panel in (self.main_panel, self.played_panel):
@@ -615,64 +928,22 @@ class ModLauncher:
             self._select_played(self.current_played_idx)
 
     def _load_mods(self):
-        for w in self.main_panel["mod_frame"].winfo_children():
-            w.destroy()
         self.enabled_vars.clear()
-        self.thumb_refs.clear()
+        self._thumb_cache.clear()
         self.current_detail_idx = None
 
         self.mods = scan_mods(self.mod_dir)
-
         enabled_mods = self._read_enabled()
 
-        if not self.mods:
-            self.main_panel["detail_title"].config(text=self.t("no_mods"))
-            self.main_panel["detail_info"].config(text=self.t("no_mods_detail"))
-            self.main_panel["detail_tags"].config(text="")
-            self._update_status()
-            return
-
         for idx, mod in enumerate(self.mods):
-            mod_key = "mod/" + os.path.basename(mod["filepath"])
-            var = tk.BooleanVar(value=mod_key in enabled_mods)
-            self.enabled_vars[idx] = var
+            self.enabled_vars[idx] = tk.BooleanVar(value=mod["key"] in enabled_mods)
 
-            row = tk.Frame(self.main_panel["mod_frame"], bg="#1a1a2e", pady=4)
-            row.pack(fill="x", padx=4)
-
-            cb = tk.Checkbutton(row, variable=var, bg="#1a1a2e", fg="#e0e0e0",
-                                selectcolor="#0f3460", activebackground="#1a1a2e",
-                                activeforeground="#e94560", width=2,
-                                command=self._update_status)
-            cb.pack(side="left", padx=(0, 6))
-
-            thumb_path = mod.get("thumbnail")
-            if thumb_path:
-                try:
-                    img = Image.open(thumb_path)
-                    img = img.resize((THUMB_SIZE, THUMB_SIZE), Image.LANCZOS)
-                    photo = ImageTk.PhotoImage(img)
-                    self.thumb_refs.append(photo)
-                    lbl = tk.Label(row, image=photo, bg="#1a1a2e", cursor="hand2")
-                    lbl.pack(side="left", padx=(0, 8))
-                except Exception:
-                    pass
-
-            name_lbl = tk.Label(row, text=mod["name"], bg="#1a1a2e", fg="#e0e0e0",
-                                font=("Segoe UI", 12, "bold"), anchor="w", cursor="hand2")
-            name_lbl.pack(side="left", fill="x", expand=True)
-
-            def toggle_and_select(event, i=idx):
-                self.enabled_vars[i].set(not self.enabled_vars[i].get())
-                self._update_status()
-                self._select_mod(i)
-
-            if thumb_path:
-                lbl.bind("<Button-1>", toggle_and_select)
-            row.bind("<Button-1>", toggle_and_select)
-            name_lbl.bind("<Button-1>", toggle_and_select)
-
-        self._update_status()
+        self._refresh_tag_values()
+        if self.mods:
+            self.main_panel["detail_title"].config(text=self.t("select_hint"))
+            self.main_panel["detail_info"].config(text="")
+            self.main_panel["detail_tags"].config(text="")
+        self._render_mod_rows(reset_scroll=True)
 
     def _read_enabled(self):
         if self.dlc_path.exists():
@@ -719,7 +990,7 @@ class ModLauncher:
         for idx, var in self.enabled_vars.items():
             if var.get():
                 mod = self.mods[idx]
-                enabled_mods.append("mod/" + os.path.basename(mod["filepath"]))
+                enabled_mods.append(mod["key"])
                 self._record_played(mod)
 
         data = {

@@ -11,11 +11,9 @@ Paradox launcher.
 
 ## Download
 
-Go to the [latest release page](https://github.com/AxAvier7/HOI4-Mod-Launcher/releases/latest)
-and download the **`.exe`** in the Assets section (GitHub saves it as
-`HOI4.Mod.Launcher.exe`).
-
-You do **not** need to install Python. It is a single self-contained file.
+Get **`HOI4.Mod.Launcher.exe`** from the
+[latest release page](https://github.com/AxAvier7/HOI4-Mod-Launcher/releases/latest)
+(Assets section). It is a single self-contained file — no Python install needed.
 
 <details>
 <summary>Direct download link</summary>
@@ -23,52 +21,43 @@ You do **not** need to install Python. It is a single self-contained file.
 [**HOI4.Mod.Launcher.exe**](https://github.com/AxAvier7/HOI4-Mod-Launcher/releases/latest/download/HOI4.Mod.Launcher.exe)
 (28.6 MB)
 
-Read the SmartScreen note below before running it.
-
 </details>
 
-### First launch (Windows SmartScreen)
+**First launch (SmartScreen / antivirus):** the executable is not code-signed,
+so Windows may show *"Windows protected your PC"* → **More info** → **Run
+anyway**. Some antivirus tools flag PyInstaller bundles as false positives; add
+an exclusion if it gets quarantined.
 
-Windows may show a blue *"Windows protected your PC"* warning because the
-executable is not code-signed. This is expected for any unofficial program:
-
-1. Click **More info**
-2. Click **Run anyway**
-
-Some antivirus software may quarantine or delete the file outright, since
-PyInstaller-packed executables can look like a generic packer. This is a false
-positive caused by how the executable is bundled, not a sign of malware. If
-your antivirus blocks it, add an exclusion for the file and run it again.
-
-**Where to put it:** place the `.exe` anywhere you have write access — Desktop
-or Documents are good. Do **not** put it in `C:\Program Files`, which is
-read-only for regular users. The launcher saves its settings in a
-`config.json` file next to the executable.
+**Where to put it:** anywhere writable (Desktop, Documents). Avoid
+`C:\Program Files`, since the launcher saves `config.json` next to the exe.
 
 ---
 
 ## Setup
 
-The launcher works out of the box for most people. To change anything:
+Most installs work out of the box. To change something:
 
-1. Open the launcher.
-2. Click **Settings** (top-right corner).
-3. Set the **HOI4 Documents path**
-   (default: `Documents\Paradox Interactive\Hearts of Iron IV`).
-4. Set the **Game path** — either the folder containing `hoi4.exe` or the full
-   path to the executable. A few common Steam locations are checked
-   automatically, so you can skip this if your install is in one of them.
-5. Pick your language — English or Spanish.
-6. Click **Apply**.
+1. Open the launcher and click **Settings** (top-right).
+2. Set the **HOI4 Documents path** (default:
+   `Documents\Paradox Interactive\Hearts of Iron IV`).
+3. Set the **Game path** — folder containing `hoi4.exe` or the full exe path.
+   Common Steam locations are checked automatically.
+4. Pick **English** or **Spanish**.
+5. Click **Apply**.
 
 ---
 
 ## Features
 
-- **Mod detection** — automatically scans your HOI4 `mod` folder and lists every
-  installed mod with its thumbnail.
+- **Mod detection** — scans your HOI4 `mod` folder and lists every installed
+  mod with its thumbnail.
 - **Fast toggling** — click the checkbox, thumbnail, or row to enable/disable a
   mod.
+- **Search and filters** — search mods by name, filter by tag, and
+  enable/disable every visible mod in one click.
+- **Mod profiles** — save your current selection under a name (e.g.
+  "Multiplayer", "Vanilla+") and apply it later with one click. Stored in
+  `config.json`.
 - **Mod details** — click any mod to see its version, supported game version,
   tags, and replace paths.
 - **Save configuration** — writes your selection to `dlc_load.json` so the game
@@ -76,10 +65,10 @@ The launcher works out of the box for most people. To change anything:
 - **Launch the game** — start HOI4 straight from the launcher.
 - **Played mods history** — a second tab remembers every mod you have saved,
   with the date you last played it.
-- **Error log viewer** — a third tab reads `logs/error.log` so you can spot
-  script, GFX or missing-asset errors caused by your mods.
+- **Error log viewer** — a third tab reads `logs/error.log` and lets you filter
+  script, GFX, or missing-asset errors caused by your mods.
 - **Bilingual** — English and Spanish, switchable at any time.
-- **Resizable layout** — drag the divider between the mod list and the details
+- **Resizable layout** — drag the divider between the mod list and details
   panel.
 
 ---
@@ -87,13 +76,12 @@ The launcher works out of the box for most people. To change anything:
 ## How it works
 
 The launcher only **reads** your mod list and **writes one config file**. It
-never modifies your saves, your game files, or the mods themselves.
+never modifies your saves, game files, or the mods themselves.
 
-1. On startup it scans the `.mod` files in
-   `Documents\Paradox Interactive\Hearts of Iron IV\mod\` and shows everything
-   it finds.
+1. Scans `.mod` files in
+   `Documents\Paradox Interactive\Hearts of Iron IV\mod\`.
 2. You tick the mods you want.
-3. Clicking **Save** writes them to `dlc_load.json`:
+3. **Save** writes them to `dlc_load.json`:
 
 ```json
 {
@@ -105,40 +93,28 @@ never modifies your saves, your game files, or the mods themselves.
 }
 ```
 
-`dlc_load.json` is the same file the game itself reads to decide which mods to
-load — which is why the mods work exactly as they would if you enabled them
-from the official launcher.
+That is the same file the game reads to decide which mods to load, so mods
+behave exactly as if enabled from the official launcher. To return to vanilla,
+delete `dlc_load.json`.
 
-If you ever want to undo everything, delete that file and the game falls back to
-vanilla.
+Launcher preferences (paths, language), saved mod profiles, and played-mods
+history are stored in `config.json` next to the executable. Deleting it resets
+only the launcher, not the game.
 
-Your launcher preferences (paths, language) and your played-mods history are
-stored separately in a `config.json` next to the executable. Deleting that file
-just resets the launcher's own settings; it does not affect the game.
-
----
-
-## Using with other launchers
-
-Because the launcher writes the standard `dlc_load.json`, you can enable a mod
-here, launch the game, and the game picks it up. If you also use the Paradox
-launcher, avoid toggling the same mods in both at the same time — the last
-program to save wins.
+**Using with other launchers:** both write `dlc_load.json`, so avoid toggling
+the same mods in both at once — the last program to save wins.
 
 ---
 
 ## Troubleshooting
 
-**No mods appear.** Check the documents path in Settings, and make sure your
-mods are in the `mod` folder. Click **Refresh** after adding new ones.
-
-**"Game not found".** Set the game path manually in Settings to the folder
-containing `hoi4.exe`.
-
-**Antivirus deleted the exe.** See the SmartScreen section above.
-
-**Thumbnail missing.** Some mods don't ship a `thumbnail.png`. The launcher
-just shows the name without an image in that case.
+- **No mods appear** — check the documents path in Settings and that your mods
+  are in the `mod` folder; click **Refresh** after adding new ones.
+- **"Game not found"** — set the game path in Settings to the folder containing
+  `hoi4.exe`.
+- **Antivirus deleted the exe** — see the SmartScreen note above.
+- **Thumbnail missing** — some mods don't ship a `thumbnail.png`; the name is
+  shown without an image.
 
 ---
 
@@ -151,15 +127,10 @@ Requires Python 3.8+ and Pillow:
 
 ```
 pip install Pillow
-```
-
-Run it directly:
-
-```
 python hoi4_launcher.py
 ```
 
-Or build a standalone executable with **`build.bat`** (Windows), which installs
+Build a standalone executable with **`build.bat`** (Windows), which installs
 PyInstaller and outputs `dist/HOI4 Mod Launcher.exe`:
 
 ```
@@ -169,8 +140,8 @@ pyinstaller --onefile --noconsole --name "HOI4 Mod Launcher" \
     hoi4_launcher.py
 ```
 
-When frozen, the app resolves its data directory from the executable's own
-location rather than `__file__`, so settings persist between runs.
+When frozen, the app resolves its data directory from the executable's location
+instead of `__file__`, so settings persist between runs.
 
 </details>
 
