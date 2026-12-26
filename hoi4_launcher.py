@@ -358,6 +358,7 @@ class ModLauncher:
         self.root.geometry("1000x600")
         self.root.minsize(750, 480)
         self.root.configure(bg="#1a1a2e")
+        self._set_window_icon()
 
         self.config = load_config()
         self.lang = self.config.get("language", "es")
@@ -415,6 +416,14 @@ class ModLauncher:
             except Exception:
                 return None
         return None
+
+    def _set_window_icon(self):
+        ico = resource_path("assets", "icon.ico")
+        try:
+            if ico.is_file():
+                self.root.iconbitmap(default=str(ico))
+        except Exception:
+            pass
 
     def _load_logo(self, height=54):
         try:

@@ -144,7 +144,9 @@ PyInstaller and outputs `dist/HOI4 Mod Launcher.exe`:
 
 ```
 pyinstaller --onefile --noconsole --name "HOI4 Mod Launcher" \
+    --icon assets/icon.ico \
     --add-data "assets/logo.png;assets" \
+    --add-data "assets/icon.ico;assets" \
     --exclude-module unittest --exclude-module email \
     --exclude-module http --exclude-module xml --exclude-module pydoc \
     hoi4_launcher.py
@@ -152,7 +154,8 @@ pyinstaller --onefile --noconsole --name "HOI4 Mod Launcher" \
 
 When frozen, the app resolves its data directory from the executable's location
 instead of `__file__`, so settings persist between runs. The header wordmark
-lives in `assets/logo.png` and is bundled into the exe with `--add-data`.
+lives in `assets/logo.png` and the square exe/window icon in `assets/icon.ico`;
+both are bundled into the exe with `--add-data`.
 
 </details>
 
