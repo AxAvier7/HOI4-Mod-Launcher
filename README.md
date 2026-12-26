@@ -70,8 +70,10 @@ Most installs work out of the box. To change something:
 - **Launch the game** — start HOI4 straight from the launcher.
 - **Played mods history** — a second tab remembers every mod you launched,
   with the date you last played it.
-- **Error log viewer** — a third tab reads `logs/error.log` and lets you filter
-  script, GFX, or missing-asset errors caused by your mods.
+- **Error log viewer** — a third tab reads `logs/error.log`, filters script,
+  GFX or missing-asset errors, groups repeated lines with counters (most
+  frequent first), tags each error with the mod it belongs to, and exports the
+  current view to a text file.
 - **Bilingual** — English and Spanish, switchable at any time.
 - **Resizable layout** — drag the divider between the mod list and details
   panel.

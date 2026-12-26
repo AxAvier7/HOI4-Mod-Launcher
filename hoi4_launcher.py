@@ -4,6 +4,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -81,6 +82,14 @@ LOCALES = {
         "log_read_error": "No se pudo leer el registro.",
         "log_stats": "{0} lineas | {1} | modificado {2}",
         "log_filtered": "{0} de {1} lineas",
+        "log_stats_grouped": "{0} lineas ({1} grupos) | {2} | modificado {3}",
+        "log_filtered_grouped": "{0} de {1} lineas ({2} grupos)",
+        "log_export": "Exportar...",
+        "log_group": "Agrupar repetidos",
+        "log_export_title": "Exportar registro",
+        "log_export_default": "error_filtrado.txt",
+        "log_export_empty": "No hay lineas para exportar.",
+        "log_export_done": "Registro exportado:\n{0}\n({1} lineas)",
         "search_label": "Buscar:",
         "tag_filter_label": "Tag:",
         "all_tags": "Todos",
@@ -150,6 +159,14 @@ LOCALES = {
         "log_read_error": "Could not read the log.",
         "log_stats": "{0} lines | {1} | modified {2}",
         "log_filtered": "{0} of {1} lines",
+        "log_stats_grouped": "{0} lines ({1} groups) | {2} | modified {3}",
+        "log_filtered_grouped": "{0} of {1} lines ({2} groups)",
+        "log_export": "Export...",
+        "log_group": "Group repeats",
+        "log_export_title": "Export log",
+        "log_export_default": "filtered_errors.txt",
+        "log_export_empty": "No lines to export.",
+        "log_export_done": "Log exported:\n{0}\n({1} lines)",
         "search_label": "Search:",
         "tag_filter_label": "Tag:",
         "all_tags": "All",
@@ -348,6 +365,7 @@ class ModLauncher:
 
         self._log_raw = ""
         self._log_loaded = False
+        self._log_display_lines = []
 
         self.config_window = None
 
@@ -782,12 +800,26 @@ class ModLauncher:
         self.btn_log_folder = ttk.Button(top, text=self.t("log_open_folder"),
                                          command=self._open_log_folder)
         self.btn_log_folder.pack(side="left", padx=(6, 0))
+        self.btn_log_export = ttk.Button(top, text=self.t("log_export"),
+                                         command=self._export_log)
+        self.btn_log_export.pack(side="left", padx=(6, 0))
+        self.log_group_var = tk.BooleanVar(value=True)
+        self.log_group_chk = tk.Checkbutton(top, text=self.t("log_group"),
+                                            variable=self.log_group_var,
+                                            command=self._render_log,
+                                            bg="#1a1a2e", fg="#e0e0e0",
+                                            selectcolor="#0f3460",
+                                            activebackground="#1a1a2e",
+                                            activeforeground="#e94560",
+                                            highlightthickness=0,
+                                            font=("Segoe UI", 9))
+        self.log_group_chk.pack(side="left", padx=(10, 0))
 
         self.log_filter_var = tk.StringVar()
         self.log_filter_var.trace_add("write", lambda *a: self._render_log())
         self.log_filter_entry = tk.Entry(top, textvariable=self.log_filter_var, bg="#16213e",
                                          fg="#e0e0e0", insertbackground="#e0e0e0",
-                                         font=("Segoe UI", 9), width=28)
+                                         font=("Segoe UI", 9), width=22)
         self.log_filter_entry.pack(side="right")
         self.log_filter_label = ttk.Label(top, text=self.t("log_filter_hint"))
         self.log_filter_label.pack(side="right", padx=(0, 6))
@@ -809,6 +841,10 @@ class ModLauncher:
 
         self.log_text.tag_configure("err", foreground="#ff6b6b")
         self.log_text.tag_configure("warn", foreground="#e0c060")
+        self.log_text.tag_configure("mod", foreground="#7ec8ff")
+        self.log_text.tag_configure("count", foreground="#e94560")
+        self.log_text.tag_raise("mod")
+        self.log_text.tag_raise("count")
 
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             self.log_text.bind(seq, self._scroll_log, add="+")
@@ -843,6 +879,7 @@ class ModLauncher:
     def _load_log(self):
         content = self._read_log()
         self._log_loaded = True
+        self._log_display_lines = []
         if content is None:
             self._log_raw = ""
             self._show_log_message(self.t("log_no_file_detail").format(self.logs_path))
@@ -852,28 +889,85 @@ class ModLauncher:
         self._render_log()
 
     def _show_log_message(self, message):
+        self._log_display_lines = []
         self.log_text.configure(state="normal")
         self.log_text.delete("1.0", "end")
         self.log_text.insert("1.0", message)
         self.log_text.configure(state="disabled")
 
+    def _mod_patterns(self):
+        """Builds regex matchers for the path of each installed mod."""
+        entries = {}
+        for mod in self.mods:
+            raw = (mod.get("path") or "").strip().strip('"').strip("'")
+            candidates = []
+            if raw:
+                candidates.append(raw)
+            candidates.append("mod/" + Path(mod["filepath"]).stem)
+            for cand in candidates:
+                norm = cand.replace("\\", "/").strip("/").lower()
+                if norm and norm not in entries:
+                    entries[norm] = mod["name"]
+        return [
+            (re.compile(re.escape(prefix) + r"(?=[/\s\"':,)\]]|$)"), name)
+            for prefix, name in sorted(entries.items(), key=lambda kv: -len(kv[0]))
+        ]
+
+    def _find_line_mods(self, line, patterns):
+        if not patterns:
+            return []
+        low = line.replace("\\", "/").lower()
+        found = []
+        for rx, name in patterns:
+            if name not in found and rx.search(low):
+                found.append(name)
+        return found
+
     def _render_log(self):
         if not self._log_loaded:
             return
         query = self.log_filter_var.get().strip().lower()
-        lines = self._log_raw.splitlines()
-        total = len(lines)
-        if query:
-            lines = [ln for ln in lines if query in ln.lower()]
+        raw_lines = self._log_raw.splitlines()
+        total = len(raw_lines)
+        lines = [ln for ln in raw_lines if query in ln.lower()] if query else raw_lines
         if len(lines) > MAX_LOG_LINES:
             lines = lines[-MAX_LOG_LINES:]
 
+        grouped = self.log_group_var.get()
+        if grouped:
+            groups = {}
+            for pos, ln in enumerate(lines):
+                g = groups.get(ln)
+                if g is None:
+                    groups[ln] = [1, pos]
+                else:
+                    g[0] += 1
+            ordered = sorted(groups.items(), key=lambda kv: (-kv[1][0], kv[1][1]))
+            entries = [(ln, cnt) for ln, (cnt, _pos) in ordered]
+        else:
+            entries = [(ln, 1) for ln in lines]
+
+        patterns = self._mod_patterns()
+        self._log_display_lines = []
         self.log_text.configure(state="normal")
         self.log_text.delete("1.0", "end")
-        for ln in lines:
+        for ln, cnt in entries:
+            parts = []
+            if grouped and cnt > 1:
+                parts.append((f"[x{cnt}] ", "count"))
+            mod_names = self._find_line_mods(ln, patterns)
+            if mod_names:
+                parts.append(("[" + ", ".join(mod_names) + "] ", "mod"))
             low = ln.lower()
-            tag = "err" if "error" in low else ("warn" if "warn" in low else "")
-            self.log_text.insert("end", ln + "\n", tag)
+            base_tag = "err" if "error" in low else ("warn" if "warn" in low else "")
+            parts.append((ln, base_tag))
+            for text, tag in parts:
+                if tag:
+                    self.log_text.insert("end", text, tag)
+                else:
+                    self.log_text.insert("end", text)
+            self.log_text.insert("end", "\n")
+            self._log_display_lines.append("".join(text for text, _ in parts))
         self.log_text.configure(state="disabled")
         self.log_text.see("end")
 
@@ -884,11 +978,43 @@ class ModLauncher:
         except Exception:
             size_txt, mtime = "", ""
         if query:
-            self.log_status.config(text=self.t("log_filtered").format(len(lines), total))
+            if grouped:
+                self.log_status.config(text=self.t("log_filtered_grouped").format(
+                    len(lines), total, len(entries)))
+            else:
+                self.log_status.config(text=self.t("log_filtered").format(len(lines), total))
         elif not self._log_raw:
             self.log_status.config(text=self.t("log_empty"))
+        elif grouped:
+            self.log_status.config(text=self.t("log_stats_grouped").format(
+                len(lines), len(entries), size_txt, mtime))
         else:
             self.log_status.config(text=self.t("log_stats").format(len(lines), size_txt, mtime))
+
+    def _export_log(self):
+        if not self._log_loaded:
+            self._load_log()
+        lines = self._log_display_lines
+        if not lines:
+            messagebox.showwarning(self.t("error_title"), self.t("log_export_empty"))
+            return
+        path = filedialog.asksaveasfilename(
+            title=self.t("log_export_title"),
+            defaultextension=".txt",
+            initialfile=self.t("log_export_default"),
+            filetypes=[("Text (*.txt)", "*.txt"), ("Log (*.log)", "*.log"), ("All (*.*)", "*.*")],
+            parent=self.root,
+        )
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+        except Exception as e:
+            messagebox.showerror(self.t("error_title"), self.t("save_error").format(e))
+            return
+        messagebox.showinfo(self.t("log_export_title"),
+                            self.t("log_export_done").format(path, len(lines)))
 
     def _open_log_folder(self):
         folder = self.logs_path.parent
@@ -920,6 +1046,8 @@ class ModLauncher:
         self.notebook.tab(2, text=self.t("tab_logs"))
         self.btn_log_reload.config(text=self.t("log_reload"))
         self.btn_log_folder.config(text=self.t("log_open_folder"))
+        self.btn_log_export.config(text=self.t("log_export"))
+        self.log_group_chk.config(text=self.t("log_group"))
         self.log_filter_label.config(text=self.t("log_filter_hint"))
         self.search_label.config(text=self.t("search_label"))
         self.tag_label.config(text=self.t("tag_filter_label"))
