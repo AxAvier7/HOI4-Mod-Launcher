@@ -1583,7 +1583,7 @@ class ModLauncher:
         lang_var = tk.StringVar(value=self.lang)
         lang_frame = tk.Frame(cfg, bg="#1a1a2e")
         lang_frame.pack(anchor="w", padx=10, pady=2)
-        tk.Radiobutton(lang_frame, text="Espanol", variable=lang_var, value="es",
+        tk.Radiobutton(lang_frame, text="Español", variable=lang_var, value="es",
                         bg="#1a1a2e", fg="#e0e0e0", selectcolor="#0f3460",
                         activebackground="#1a1a2e", activeforeground="#e94560",
                         font=("Segoe UI", 10)).pack(side="left", padx=(0, 15))
