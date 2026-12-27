@@ -7,6 +7,17 @@ Paradox launcher.
 [![Download](https://img.shields.io/badge/download-latest%20release-blue)](https://github.com/AxAvier7/HOI4-Mod-Launcher/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)](https://github.com/AxAvier7/HOI4-Mod-Launcher/releases/latest)
 
+**English** · [Español](README.es.md)
+
+## Summary
+
+**HOI4 Mod Launcher** is a lightweight, portable alternative to the Paradox
+launcher for **Hearts of Iron IV**. Manage installed mods from a clean dark
+interface: enable/disable and sort them, save mod profiles, launch the game,
+track playtime and review the error log. It is a single self-contained Windows
+executable — no Python install needed — and stores its settings in
+`config.json` next to the exe.
+
 ---
 
 ## Download
