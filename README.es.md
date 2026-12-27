@@ -61,42 +61,21 @@ La mayoría de las instalaciones funcionan sin tocar nada. Para cambiar algo:
 
 ## Funciones
 
-- **Detección de mods** — analiza tu carpeta `mod` de HOI4 y muestra todos los
-  mods instalados con su miniatura.
-- **Activación rápida** — haz clic en la casilla, la miniatura o la fila para
-  activar/desactivar un mod.
-- **Ordenación** — ordena la lista de mods alfabéticamente o por jugados
-  recientemente; ordena el historial de Jugados por fecha o alfabéticamente.
-- **Búsqueda y acciones en bloque** — busca mods por nombre y activa/desactiva
-  todos los que coincidan con un clic.
-- **Menú contextual** — clic derecho en cualquier mod para abrir su carpeta o
-  archivo `.mod`, activarlo/desactivarlo o enviarlo a la papelera de reciclaje
-  (con confirmación).
-- **Perfiles de mods** — guarda tu selección actual con un nombre (por ejemplo,
-  "Multijugador", "Vanilla+") y aplícala después con un clic. Se guardan en
-  `config.json`.
-- **Detalles del mod** — haz clic en un mod para ver su versión, versión
-  compatible del juego, etiquetas y rutas que reemplaza.
-- **Guardar configuración** — escribe tu selección en `dlc_load.json` para que
-  el juego cargue esos mods al iniciarse. El botón Guardar muestra `*` mientras
-  hay cambios sin guardar.
-- **Guardar y lanzar** — guarda la selección actual e inicia el juego con un
-  clic.
-- **Protección de cambios sin guardar** — avisa antes de cerrar si hay cambios
-  sin guardar y ofrece guardarlos antes de lanzar.
-- **Lanzar el juego** — inicia HOI4 directamente desde el launcher.
-- **Historial de mods jugados y tiempo jugado** — una segunda pestaña recuerda
-  cada mod que lanzaste con la fecha de último uso, el tiempo total jugado y el
-  número de sesiones, además de estadísticas generales: tiempo total, sesiones
-  y mod más jugado. Cada sesión se mide desde el lanzamiento hasta que cierra
-  `hoi4.exe`.
-- **Visor del registro de errores** — una tercera pestaña lee `logs/error.log`,
-  filtra errores de scripts, GFX o recursos faltantes, agrupa líneas repetidas
-  con contadores (las más frecuentes primero), etiqueta cada error con el mod al
-  que pertenece y exporta la vista actual a un archivo de texto.
-- **Bilingüe** — inglés y español, cambiable en cualquier momento.
-- **Diseño redimensionable** — arrastra el divisor entre la lista de mods y el
-  panel de detalles.
+- **Gestión de mods** — analiza tu carpeta `mod` con miniaturas;
+  activa/desactiva haciendo clic en la fila, casilla o miniatura; busca, ordena
+  (alfabéticamente o por jugados recientemente) y activa/desactiva en bloque.
+- **Acciones con clic derecho** — abre la carpeta del mod o su archivo `.mod`,
+  actívalo/desactívalo o envíalo a la papelera de reciclaje con confirmación.
+- **Perfiles y detalles** — guarda, aplica, sobrescribe y elimina perfiles de
+  mods; consulta versión, versión compatible del juego, etiquetas y rutas que
+  reemplaza.
+- **Lanzamiento seguro** — Guardar escribe `dlc_load.json`, avisa de cambios
+  sin guardar y Guardar y lanzar inicia HOI4; el tiempo jugado y las
+  estadísticas se registran en Jugados.
+- **Historial y errores** — Jugados registra mods, tiempo jugado, sesiones y el
+  mod más jugado; Errores lee, filtra, agrupa y exporta `error.log` con
+  etiquetas de mod.
+- **Interfaz** — inglés y español, tema oscuro y diseño redimensionable.
 
 ---
 

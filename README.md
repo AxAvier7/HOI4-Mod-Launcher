@@ -60,40 +60,19 @@ Most installs work out of the box. To change something:
 
 ## Features
 
-- **Mod detection** — scans your HOI4 `mod` folder and lists every installed
-  mod with its thumbnail.
-- **Fast toggling** — click the checkbox, thumbnail, or row to enable/disable a
-  mod.
-- **Sorting** — order the mod list alphabetically or by recently played;
-  sort the Played history by play date or alphabetically.
-- **Search and bulk actions** — search mods by name and enable/disable every
-  matching mod in one click.
-- **Right-click menu** — right-click any mod to open its folder or `.mod`
-  file, toggle it, or move it to the Recycle Bin (with confirmation).
-- **Mod profiles** — save your current selection under a name (e.g.
-  "Multiplayer", "Vanilla+") and apply it later with one click. Stored in
-  `config.json`.
-- **Mod details** — click any mod to see its version, supported game version,
-  tags, and replace paths.
-- **Save configuration** — writes your selection to `dlc_load.json` so the game
-  loads those mods on startup. The Save button shows `*` while there are
-  unsaved changes.
-- **Save & Launch** — save the current selection and start the game in one
-  click.
-- **Unsaved-change protection** — warns before closing with unsaved changes,
-  and offers to save first when launching.
-- **Launch the game** — start HOI4 straight from the launcher.
-- **Played mods history and playtime** — a second tab remembers every mod you
-  launched with its last-played date, total playtime and session count, and
-  shows overall stats: total playtime, sessions and most-played mod. Each
-  game session is timed from launch until `hoi4.exe` exits.
-- **Error log viewer** — a third tab reads `logs/error.log`, filters script,
-  GFX or missing-asset errors, groups repeated lines with counters (most
-  frequent first), tags each error with the mod it belongs to, and exports the
-  current view to a text file.
-- **Bilingual** — English and Spanish, switchable at any time.
-- **Resizable layout** — drag the divider between the mod list and details
-  panel.
+- **Mod management** — scans your `mod` folder with thumbnails; enable/disable
+  by clicking a row, checkbox or thumbnail; search, sort (alphabetical or
+  recently played) and bulk enable/disable.
+- **Right-click actions** — open the mod folder or `.mod` file, toggle it, or
+  move it to the Recycle Bin with confirmation.
+- **Profiles and details** — save, apply, overwrite and delete mod profiles;
+  inspect version, supported game version, tags and replace paths.
+- **Safe launching** — Save writes `dlc_load.json`, warns about unsaved changes,
+  and Save & Launch starts HOI4; playtime and stats are tracked in Played.
+- **History and errors** — Played records mods, playtime, sessions and the
+  most-played mod; Errors reads, filters, groups and exports `error.log` with
+  mod tags.
+- **Interface** — English and Spanish, dark theme and resizable layout.
 
 ---
 
