@@ -69,6 +69,8 @@ Most installs work out of the box. To change something:
   inspect version, supported game version, tags and replace paths.
 - **Safe launching** — Save writes `dlc_load.json`, warns about unsaved changes,
   and Save & Launch starts HOI4; playtime and stats are tracked in Played.
+  Saving preserves unknown keys, keeps a `.bak` backup and lets you disable
+  installed DLCs from Settings.
 - **History and errors** — Played records mods, playtime, sessions and the
   most-played mod; Errors reads, filters, groups and exports `error.log` with
   mod tags.
@@ -97,6 +99,11 @@ Windows Recycle Bin so they can be restored.
   "disabled_dlcs": []
 }
 ```
+
+Any unknown keys already in `dlc_load.json` are preserved, and the previous
+file is copied to `dlc_load.json.bak` before each save. To disable installed
+DLCs, open **Settings**, select them in the DLC list, click **Apply** and then
+**Save**.
 
 That is the same file the game reads to decide which mods to load, so mods
 behave exactly as if enabled from the official launcher. To return to vanilla,

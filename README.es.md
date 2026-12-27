@@ -71,7 +71,9 @@ La mayoría de las instalaciones funcionan sin tocar nada. Para cambiar algo:
   reemplaza.
 - **Lanzamiento seguro** — Guardar escribe `dlc_load.json`, avisa de cambios
   sin guardar y Guardar y lanzar inicia HOI4; el tiempo jugado y las
-  estadísticas se registran en Jugados.
+  estadísticas se registran en Jugados. Al guardar se conservan las claves
+  desconocidas, se crea una copia `.bak` y se pueden desactivar DLCs instalados
+  desde Configuración.
 - **Historial y errores** — Jugados registra mods, tiempo jugado, sesiones y el
   mod más jugado; Errores lee, filtra, agrupa y exporta `error.log` con
   etiquetas de mod.
@@ -101,6 +103,11 @@ puedan restaurarse.
   "disabled_dlcs": []
 }
 ```
+
+Las claves desconocidas que ya existan en `dlc_load.json` se conservan y el
+archivo anterior se copia a `dlc_load.json.bak` antes de cada guardado. Para
+desactivar DLCs instalados, abre **Configuración**, selecciónalos en la lista de
+DLCs, pulsa **Aplicar** y después **Guardar**.
 
 Ese es el mismo archivo que lee el juego para decidir qué mods cargar, así que
 los mods se comportan exactamente como si se activaran desde el launcher

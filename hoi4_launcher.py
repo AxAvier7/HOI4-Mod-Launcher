@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
@@ -60,6 +61,9 @@ LOCALES = {
         "mods_enabled": "Mods habilitados",
         "saved_title": "Guardado",
         "saved_msg": "Configuracion guardada.\n{0} mod(s) habilitado(s).",
+        "dlcs_label": "DLCs desactivados (clic para marcar):",
+        "dlcs_hint": "Marca los DLCs que quieras desactivar. Pulsa Aplicar y luego Guardar.",
+        "dlcs_none": "No se encontraron DLCs en la carpeta del juego.",
         "error_title": "Error",
         "save_error": "No se pudo guardar:\n{0}",
         "launch_error": "No se pudo lanzar el juego:\n{0}",
@@ -157,6 +161,9 @@ LOCALES = {
         "mods_enabled": "Mods enabled",
         "saved_title": "Saved",
         "saved_msg": "Configuration saved.\n{0} mod(s) enabled.",
+        "dlcs_label": "Disabled DLCs (click to select):",
+        "dlcs_hint": "Select the DLCs to disable. Click Apply, then Save.",
+        "dlcs_none": "No DLCs found in the game folder.",
         "error_title": "Error",
         "save_error": "Could not save:\n{0}",
         "launch_error": "Could not launch the game:\n{0}",
@@ -255,6 +262,107 @@ def load_config():
 def save_config(cfg):
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
+
+
+def load_dlc_load(path):
+    """Reads dlc_load.json as a dict, returning {} if missing or invalid."""
+    path = Path(path)
+    if not path.is_file():
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def dlc_string_list(value):
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str) and item]
+
+
+def _dlc_entry_norm(value):
+    text = str(value).strip().replace("\\", "/")
+    while text.startswith("./"):
+        text = text[2:]
+    return text.casefold()
+
+
+def dlc_entry_matches(entry, key):
+    norm_entry = _dlc_entry_norm(entry)
+    norm_key = _dlc_entry_norm(key)
+    if not norm_entry or not norm_key:
+        return False
+    if norm_entry == norm_key:
+        return True
+    return norm_entry.rsplit("/", 1)[-1] == norm_key.rsplit("/", 1)[-1]
+
+
+def dedupe_dlc_entries(entries):
+    result = []
+    seen = set()
+    for entry in entries:
+        norm = _dlc_entry_norm(entry)
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        result.append(entry)
+    return result
+
+
+def write_dlc_load(path, enabled_mods, disabled_dlcs):
+    """Safely writes dlc_load.json.
+
+    Keeps unknown top-level keys from the existing file, copies the previous
+    file to a .bak backup, and replaces the file atomically via a temp file.
+    """
+    path = Path(path)
+    data = load_dlc_load(path)
+    data["enabled_mods"] = list(enabled_mods)
+    data["disabled_dlcs"] = list(disabled_dlcs)
+
+    if path.exists():
+        shutil.copy2(path, path.with_name(path.name + ".bak"))
+
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp",
+                                    dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def scan_dlcs(game_dir):
+    """Finds DLC descriptors in the game's dlc folder."""
+    if not game_dir:
+        return []
+    dlc_dir = Path(game_dir) / "dlc"
+    if not dlc_dir.is_dir():
+        return []
+    found = []
+    for path in sorted(dlc_dir.glob("*.dlc"), key=lambda p: p.name.casefold()):
+        name = path.stem
+        try:
+            text = path.read_text(encoding="utf-8-sig", errors="replace")
+            match = re.search(r'^\s*name\s*=\s*"([^"]*)"', text, re.M)
+            if match and match.group(1).strip():
+                name = match.group(1).strip()
+        except Exception:
+            pass
+        found.append({"key": f"dlc/{path.name}", "name": name})
+    found.sort(key=lambda d: (d["name"].casefold(), d["key"].casefold()))
+    return found
 
 
 def clean_path(p):
@@ -479,6 +587,8 @@ class ModLauncher:
         self.mods = []
         self.enabled_vars = {}
         self._saved_mods = set()
+        self.disabled_dlcs = []
+        self._saved_disabled_dlcs = []
         self.current_detail_idx = None
         self._thumb_cache = {}
         self._list_canvases = []
@@ -1566,8 +1676,12 @@ class ModLauncher:
         self.current_detail_idx = None
 
         self.mods = scan_mods(self.mod_dir)
-        enabled_mods = self._read_enabled()
+        dlc_data = load_dlc_load(self.dlc_path)
+        enabled_mods = {k for k in dlc_string_list(dlc_data.get("enabled_mods"))}
         self._saved_mods = set(enabled_mods)
+        disabled = dedupe_dlc_entries(dlc_string_list(dlc_data.get("disabled_dlcs")))
+        self.disabled_dlcs = list(disabled)
+        self._saved_disabled_dlcs = list(disabled)
 
         for idx, mod in enumerate(self.mods):
             self.enabled_vars[idx] = tk.BooleanVar(value=mod["key"] in enabled_mods)
@@ -1580,14 +1694,8 @@ class ModLauncher:
         self._update_status()
 
     def _read_enabled(self):
-        if self.dlc_path.exists():
-            try:
-                with open(self.dlc_path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                return set(data.get("enabled_mods", []))
-            except Exception:
-                pass
-        return set()
+        data = load_dlc_load(self.dlc_path)
+        return set(dlc_string_list(data.get("enabled_mods")))
 
     def _select_mod(self, idx):
         if idx < len(self.mods):
@@ -1625,7 +1733,12 @@ class ModLauncher:
 
     def _is_dirty(self):
         installed = {mod["key"] for mod in self.mods}
-        return self._current_selection() != (self._saved_mods & installed)
+        mods_dirty = self._current_selection() != (self._saved_mods & installed)
+        disabled_dirty = (
+            {_dlc_entry_norm(k) for k in self.disabled_dlcs if _dlc_entry_norm(k)}
+            != {_dlc_entry_norm(k) for k in self._saved_disabled_dlcs if _dlc_entry_norm(k)}
+        )
+        return mods_dirty or disabled_dirty
 
     def _update_dirty_state(self):
         text = self.t("save") + (" *" if self._is_dirty() else "")
@@ -1636,20 +1749,16 @@ class ModLauncher:
         for idx, var in self.enabled_vars.items():
             if var.get():
                 enabled_mods.append(self.mods[idx]["key"])
-
-        data = {
-            "enabled_mods": enabled_mods,
-            "disabled_dlcs": []
-        }
+        disabled_dlcs = dedupe_dlc_entries(self.disabled_dlcs)
 
         try:
-            with open(self.dlc_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
+            write_dlc_load(self.dlc_path, enabled_mods, disabled_dlcs)
             save_config(self.config)
         except Exception as e:
             messagebox.showerror(self.t("error_title"), self.t("save_error").format(e))
             return False
         self._saved_mods = set(enabled_mods)
+        self._saved_disabled_dlcs = list(disabled_dlcs)
         self._update_status()
         return True
 
@@ -2000,6 +2109,17 @@ class ModLauncher:
                 return c
         return None
 
+    def _game_dir(self):
+        raw = clean_path(self.game_path) if self.game_path else ""
+        if raw:
+            p = Path(raw)
+            if p.is_dir():
+                return p
+            if p.is_file() or p.suffix.lower() == ".exe":
+                return p.parent
+        exe = self._find_game_exe()
+        return exe.parent if exe else None
+
     def _open_config(self):
         if self.config_window is not None and self.config_window.winfo_exists():
             self.config_window.lift()
@@ -2009,7 +2129,7 @@ class ModLauncher:
         cfg = tk.Toplevel(self.root)
         self.config_window = cfg
         cfg.title(self.t("settings"))
-        cfg.geometry("480x280")
+        cfg.geometry("480x530")
         cfg.configure(bg="#1a1a2e")
         cfg.resizable(False, False)
 
@@ -2058,8 +2178,52 @@ class ModLauncher:
         tk.Button(cfg, text=self.t("browse"), command=browse_game,
                   bg="#0f3460", fg="#e0e0e0", font=("Segoe UI", 9)).pack(padx=10, anchor="w")
 
+        dlcs = scan_dlcs(self._game_dir())
+        dlc_listbox = None
+        initial_dlc_keys = set()
+        tk.Label(cfg, text=self.t("dlcs_label"), bg="#1a1a2e", fg="#e0e0e0",
+                 font=("Segoe UI", 10)).pack(anchor="w", padx=10, pady=(10, 2))
+        if dlcs:
+            dlc_frame = tk.Frame(cfg, bg="#1a1a2e")
+            dlc_frame.pack(fill="x", padx=10)
+            dlc_listbox = tk.Listbox(
+                dlc_frame, selectmode="multiple", exportselection=False, height=5,
+                bg="#16213e", fg="#e0e0e0", selectbackground="#e94560",
+                selectforeground="#ffffff", highlightthickness=0,
+                activestyle="none", font=("Segoe UI", 9))
+            dlc_scroll = tk.Scrollbar(dlc_frame, orient="vertical",
+                                      command=dlc_listbox.yview)
+            dlc_listbox.config(yscrollcommand=dlc_scroll.set)
+            dlc_listbox.pack(side="left", fill="x", expand=True)
+            dlc_scroll.pack(side="right", fill="y")
+            for idx, dlc in enumerate(dlcs):
+                dlc_listbox.insert("end", dlc["name"])
+                if any(dlc_entry_matches(entry, dlc["key"])
+                       for entry in self.disabled_dlcs):
+                    dlc_listbox.selection_set(idx)
+                    initial_dlc_keys.add(_dlc_entry_norm(dlc["key"]))
+            tk.Label(cfg, text=self.t("dlcs_hint"), bg="#1a1a2e", fg="#888",
+                     font=("Segoe UI", 8)).pack(anchor="w", padx=10, pady=(2, 0))
+        else:
+            tk.Label(cfg, text=self.t("dlcs_none"), bg="#1a1a2e", fg="#888",
+                     font=("Segoe UI", 9)).pack(anchor="w", padx=10, pady=2)
+
         def apply_cfg():
             new_lang = lang_var.get()
+            dlc_selection_changed = False
+            new_disabled_dlcs = None
+            if dlcs and dlc_listbox is not None:
+                selected_indices = dlc_listbox.curselection()
+                selected_keys = [dlcs[i]["key"] for i in selected_indices]
+                selected_norm = {_dlc_entry_norm(k) for k in selected_keys}
+                if selected_norm != initial_dlc_keys:
+                    dlc_selection_changed = True
+                    preserved = [
+                        entry for entry in self.disabled_dlcs
+                        if not any(dlc_entry_matches(entry, dlc["key"])
+                                   for dlc in dlcs)
+                    ]
+                    new_disabled_dlcs = dedupe_dlc_entries(preserved + selected_keys)
             self.docs_path = Path(clean_path(docs_var.get()))
             self.game_path = clean_path(game_var.get())
             self.mod_dir = self.docs_path / MOD_DIR_NAME
@@ -2076,6 +2240,9 @@ class ModLauncher:
             self.lang = new_lang
             self._update_ui_texts()
             self._load_mods()
+            if dlc_selection_changed:
+                self.disabled_dlcs = new_disabled_dlcs
+                self._update_status()
             self._played_loaded = False
             cfg.destroy()
             self.config_window = None
