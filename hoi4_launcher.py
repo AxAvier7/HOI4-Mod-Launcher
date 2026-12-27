@@ -607,7 +607,6 @@ class ModLauncher:
         self.btn_settings.pack(side="right")
 
         self.notebook = ttk.Notebook(self.root)
-        self.notebook.pack(fill="both", expand=True, padx=10, pady=5)
 
         self.mods_tab = ttk.Frame(self.notebook)
         self.notebook.add(self.mods_tab, text=self.t("tab_mods"))
@@ -629,7 +628,7 @@ class ModLauncher:
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
         bottom = ttk.Frame(self.root)
-        bottom.pack(fill="x", padx=10, pady=(5, 10))
+        bottom.pack(side="bottom", fill="x", padx=10, pady=(5, 10))
 
         btn_frame = ttk.Frame(bottom)
         btn_frame.pack(fill="x")
@@ -647,6 +646,10 @@ class ModLauncher:
         self.status_var = tk.StringVar(value=f"{self.t('mods_enabled')}: 0 / 0")
         ttk.Label(bottom, textvariable=self.status_var, style="Status.TLabel").pack(
             side="right", pady=(8, 0))
+
+        # Pack the notebook last so it yields space to the bottom action bar when
+        # the window is short; otherwise the bottom buttons get clipped.
+        self.notebook.pack(fill="both", expand=True, padx=10, pady=5)
 
     def _build_panels(self, parent):
         """Builds a shared list+detail paned layout and returns a namespace-like dict."""
