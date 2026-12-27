@@ -19,7 +19,7 @@ Get **`HOI4.Mod.Launcher.exe`** from the
 <summary>Direct download link</summary>
 
 [**HOI4.Mod.Launcher.exe**](https://github.com/AxAvier7/HOI4-Mod-Launcher/releases/latest/download/HOI4.Mod.Launcher.exe)
-(28.6 MB)
+(29.1 MB)
 
 </details>
 
@@ -58,7 +58,7 @@ Most installs work out of the box. To change something:
 - **Search and bulk actions** — search mods by name and enable/disable every
   matching mod in one click.
 - **Right-click menu** — right-click any mod to open its folder or `.mod`
-  file, toggle it, or delete it (with confirmation).
+  file, toggle it, or move it to the Recycle Bin (with confirmation).
 - **Mod profiles** — save your current selection under a name (e.g.
   "Multiplayer", "Vanilla+") and apply it later with one click. Stored in
   `config.json`.
@@ -72,8 +72,10 @@ Most installs work out of the box. To change something:
 - **Unsaved-change protection** — warns before closing with unsaved changes,
   and offers to save first when launching.
 - **Launch the game** — start HOI4 straight from the launcher.
-- **Played mods history** — a second tab remembers every mod you launched,
-  with the date you last played it.
+- **Played mods history and playtime** — a second tab remembers every mod you
+  launched with its last-played date, total playtime and session count, and
+  shows overall stats: total playtime, sessions and most-played mod. Each
+  game session is timed from launch until `hoi4.exe` exits.
 - **Error log viewer** — a third tab reads `logs/error.log`, filters script,
   GFX or missing-asset errors, groups repeated lines with counters (most
   frequent first), tags each error with the mod it belongs to, and exports the
@@ -87,7 +89,9 @@ Most installs work out of the box. To change something:
 ## How it works
 
 The launcher only **reads** your mod list and **writes one config file**. It
-never modifies your saves, game files, or the mods themselves.
+never modifies your saves or game files. The only time it touches your mods is
+when you explicitly choose **Move to Recycle Bin**, which sends them to the
+Windows Recycle Bin so they can be restored.
 
 1. Scans `.mod` files in
    `Documents\Paradox Interactive\Hearts of Iron IV\mod\`.
@@ -108,9 +112,9 @@ That is the same file the game reads to decide which mods to load, so mods
 behave exactly as if enabled from the official launcher. To return to vanilla,
 delete `dlc_load.json`.
 
-Launcher preferences (paths, language), saved mod profiles, and played-mods
-history are stored in `config.json` next to the executable. Deleting it resets
-only the launcher, not the game.
+Launcher preferences (paths, language), saved mod profiles, played-mods history
+and playtime statistics are stored in `config.json` next to the executable.
+Deleting it resets the launcher's settings and stats, not the game.
 
 **Using with other launchers:** both write `dlc_load.json`, so avoid toggling
 the same mods in both at once — the last program to save wins.

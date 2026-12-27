@@ -4,10 +4,12 @@
 import hashlib
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
@@ -43,6 +45,7 @@ MAX_LOG_BYTES = 5 * 1024 * 1024
 
 THUMB_SIZE = 48
 BIG_THUMB_SIZE = 96
+PLAYTIME_POLL_INTERVAL = 1.0
 
 LOCALES = {
     "es": {
@@ -82,6 +85,14 @@ LOCALES = {
         "no_played_detail": "Los mods que habilites y lances apareceran aqui.",
         "played_at": "Jugado",
         "clear_history": "Limpiar historial",
+        "stats_none": "Aún no hay tiempo de juego registrado.",
+        "stats_summary": "Tiempo total: {0}  |  Sesiones: {1}  |  Más jugado: {2} ({3})",
+        "stats_summary_simple": "Tiempo total: {0}  |  Sesiones: {1}",
+        "stats_in_progress": "En curso",
+        "stats_active_suffix": "  |  En curso: {0}",
+        "duration_label": "Duración",
+        "duration_none": "Sin registrar",
+        "sessions_label": "Sesiones",
         "tab_logs": "Errores",
         "log_reload": "Recargar",
         "log_open_folder": "Abrir carpeta",
@@ -127,12 +138,12 @@ LOCALES = {
         "ctx_open_mod_file": "Abrir archivo .mod",
         "ctx_enable": "Activar mod",
         "ctx_disable": "Desactivar mod",
-        "ctx_delete": "Eliminar mod...",
+        "ctx_delete": "Enviar a la papelera...",
         "mod_folder_missing": "No se encontro la carpeta o archivo:\n{0}",
-        "delete_title": "Eliminar mod",
-        "delete_confirm_folder": "¿Eliminar el mod '{0}'?\n\nSe borraran permanentemente:\n- {1}\n- {2}\n\nEsta accion no se puede deshacer.",
-        "delete_confirm_file": "¿Eliminar el mod '{0}'?\n\nSe borrara permanentemente:\n- {1}\n\nLa carpeta del mod no esta dentro de la carpeta mod y no se tocara.\nEsta accion no se puede deshacer.",
-        "delete_error": "No se pudo eliminar todo:\n{0}",
+        "delete_title": "Enviar a la papelera",
+        "delete_confirm_folder": "¿Enviar el mod '{0}' a la papelera de reciclaje?\n\nSe enviaran:\n- {1}\n- {2}\n\nPodras restaurarlos desde la papelera de reciclaje.",
+        "delete_confirm_file": "¿Enviar el mod '{0}' a la papelera de reciclaje?\n\nSe enviara:\n- {1}\n\nLa carpeta del mod no esta dentro de la carpeta mod y no se tocara.\nPodras restaurarlo desde la papelera de reciclaje.",
+        "delete_error": "No se pudo enviar todo a la papelera:\n{0}",
     },
     "en": {
         "settings": "Settings",
@@ -171,6 +182,14 @@ LOCALES = {
         "no_played_detail": "Mods you enable and launch will appear here.",
         "played_at": "Played",
         "clear_history": "Clear history",
+        "stats_none": "No playtime recorded yet.",
+        "stats_summary": "Total playtime: {0}  |  Sessions: {1}  |  Most played: {2} ({3})",
+        "stats_summary_simple": "Total playtime: {0}  |  Sessions: {1}",
+        "stats_in_progress": "In progress",
+        "stats_active_suffix": "  |  In progress: {0}",
+        "duration_label": "Duration",
+        "duration_none": "Not recorded",
+        "sessions_label": "Sessions",
         "tab_logs": "Errors",
         "log_reload": "Reload",
         "log_open_folder": "Open folder",
@@ -216,12 +235,12 @@ LOCALES = {
         "ctx_open_mod_file": "Open .mod file",
         "ctx_enable": "Enable mod",
         "ctx_disable": "Disable mod",
-        "ctx_delete": "Delete mod...",
+        "ctx_delete": "Move to Recycle Bin...",
         "mod_folder_missing": "Folder or file not found:\n{0}",
-        "delete_title": "Delete mod",
-        "delete_confirm_folder": "Delete mod '{0}'?\n\nThis will permanently delete:\n- {1}\n- {2}\n\nThis cannot be undone.",
-        "delete_confirm_file": "Delete mod '{0}'?\n\nThis will permanently delete:\n- {1}\n\nThe mod folder is outside the mod directory and will not be touched.\nThis cannot be undone.",
-        "delete_error": "Could not delete everything:\n{0}",
+        "delete_title": "Move to Recycle Bin",
+        "delete_confirm_folder": "Move mod '{0}' to the Recycle Bin?\n\nThese will be moved:\n- {1}\n- {2}\n\nYou can restore them from the Recycle Bin.",
+        "delete_confirm_file": "Move mod '{0}' to the Recycle Bin?\n\nThis will be moved:\n- {1}\n\nThe mod folder is outside the mod directory and will not be touched.\nYou can restore it from the Recycle Bin.",
+        "delete_error": "Could not move everything to the Recycle Bin:\n{0}",
     },
 }
 
@@ -348,6 +367,87 @@ def _format_time(ts):
         return ""
 
 
+def _format_duration(seconds):
+    try:
+        total = max(0, int(round(float(seconds))))
+    except (TypeError, ValueError):
+        return ""
+    if total < 60:
+        return f"{total}s"
+    minutes = total // 60
+    if minutes < 60:
+        secs = total % 60
+        return f"{minutes}m {secs:02d}s" if secs else f"{minutes}m"
+    hours, minutes = divmod(minutes, 60)
+    if hours < 24:
+        return f"{hours}h {minutes:02d}m" if minutes else f"{hours}h"
+    days, hours = divmod(hours, 24)
+    return f"{days}d {hours}h" if hours else f"{days}d"
+
+
+def send_to_recycle_bin(paths):
+    """Moves files/folders to the Windows Recycle Bin.
+
+    Returns a list of error messages; an empty list means success.
+    """
+    items = []
+    seen = set()
+    for raw in paths:
+        if not raw:
+            continue
+        p = Path(raw)
+        if not p.exists():
+            continue
+        resolved = str(p.resolve())
+        key = os.path.normcase(resolved)
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(resolved)
+    if not items:
+        return []
+    if os.name != "nt":
+        return ["Moving items to the Recycle Bin is only supported on Windows."]
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class SHFILEOPSTRUCTW(ctypes.Structure):
+            _fields_ = [
+                ("hwnd", wintypes.HWND),
+                ("wFunc", wintypes.UINT),
+                ("pFrom", wintypes.LPCWSTR),
+                ("pTo", wintypes.LPCWSTR),
+                ("fFlags", wintypes.WORD),
+                ("fAnyOperationsAborted", wintypes.BOOL),
+                ("hNameMappings", ctypes.c_void_p),
+                ("lpszProgressTitle", wintypes.LPCWSTR),
+            ]
+
+        FO_DELETE = 3
+        FOF_SILENT = 0x0004
+        FOF_NOCONFIRMATION = 0x0010
+        FOF_ALLOWUNDO = 0x0040
+        FOF_NOERRORUI = 0x0400
+
+        path_list = "\0".join(items) + "\0\0"
+        from_buf = ctypes.create_unicode_buffer(path_list)
+        op = SHFILEOPSTRUCTW()
+        op.hwnd = None
+        op.wFunc = FO_DELETE
+        op.pFrom = ctypes.cast(from_buf, wintypes.LPCWSTR)
+        op.pTo = None
+        op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+        result = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+        if result != 0:
+            return [f"SHFileOperationW failed (error {result})"]
+        if op.fAnyOperationsAborted:
+            return ["The recycle operation was aborted."]
+        return []
+    except Exception as e:
+        return [str(e)]
+
+
 def _on_wheel(event):
     if event.num == 4:
         return -1
@@ -397,6 +497,9 @@ class ModLauncher:
         self.played_thumb_refs = []
         self.current_played_idx = None
         self._played_loaded = False
+        self._active_sessions = []
+        self._config_lock = threading.RLock()
+        self._session_events = queue.Queue()
 
         self._log_raw = ""
         self._log_loaded = False
@@ -411,6 +514,8 @@ class ModLauncher:
 
         self._build_ui()
         self._load_mods()
+        self._update_played_stats()
+        self._poll_session_events()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def t(self, key):
@@ -776,26 +881,7 @@ class ModLauncher:
             save_config(self.config)
         except Exception:
             pass
-        sel_key = sel_ts = None
-        if self.current_played_idx is not None and 0 <= self.current_played_idx < len(self.played_items):
-            entry = self.played_items[self.current_played_idx][0]
-            sel_key, sel_ts = entry.get("key"), entry.get("timestamp")
-        self._load_played()
-        self._played_loaded = True
-        if sel_key is not None:
-            for i, (entry, _mod, _thumb) in enumerate(self.played_items):
-                if entry.get("key") == sel_key and entry.get("timestamp") == sel_ts:
-                    self._select_played(i)
-                    break
-            else:
-                if self.played_items:
-                    self.played_panel["detail_title"].config(text=self.t("select_hint"))
-                    self.played_panel["detail_info"].config(text="")
-                    self.played_panel["detail_tags"].config(text="")
-        elif self.played_items:
-            self.played_panel["detail_title"].config(text=self.t("select_hint"))
-            self.played_panel["detail_info"].config(text="")
-            self.played_panel["detail_tags"].config(text="")
+        self._reload_played_preserving_selection()
 
     def _refresh_sort_controls(self):
         self.mods_sort_combo["values"] = [self.t("sort_alpha"), self.t("sort_played")]
@@ -804,6 +890,121 @@ class ModLauncher:
         self.played_sort_combo["values"] = [self.t("sort_recent"), self.t("sort_alpha")]
         self.played_sort_var.set(self.t("sort_alpha") if self.played_sort_mode == "alpha"
                                  else self.t("sort_recent"))
+
+    @staticmethod
+    def _entry_duration(entry):
+        try:
+            return max(0.0, float(entry.get("duration", 0) or 0))
+        except (TypeError, ValueError):
+            return 0.0
+
+    @staticmethod
+    def _entry_sessions(entry):
+        try:
+            return max(0, int(entry.get("sessions", 0) or 0))
+        except (TypeError, ValueError):
+            return 0
+
+    def _entry_is_active(self, entry):
+        with self._config_lock:
+            active = list(self._active_sessions)
+        for session in active:
+            if any(e is entry for e in session.get("entries", [])):
+                return True
+        return False
+
+    def _played_stats_text(self):
+        with self._config_lock:
+            active_count = len(self._active_sessions)
+        sessions = [s for s in self.config.get("play_sessions", []) if isinstance(s, dict)]
+        total = sum(self._entry_duration(s) for s in sessions)
+        count = len(sessions)
+        if count == 0 and active_count == 0:
+            return self.t("stats_none")
+        top = None
+        for entry in self._history():
+            if not isinstance(entry, dict):
+                continue
+            dur = self._entry_duration(entry)
+            if dur <= 0:
+                continue
+            name = entry.get("name") or os.path.splitext(entry.get("key", ""))[0]
+            if top is None or dur > top[0] or (
+                    dur == top[0] and name.casefold() < top[1].casefold()):
+                top = (dur, name)
+        if top:
+            text = self.t("stats_summary").format(
+                _format_duration(total), count, top[1], _format_duration(top[0]))
+        else:
+            text = self.t("stats_summary_simple").format(_format_duration(total), count)
+        if active_count:
+            text += self.t("stats_active_suffix").format(active_count)
+        return text
+
+    def _update_played_stats(self):
+        label = getattr(self, "played_stats_label", None)
+        if label is None:
+            return
+        try:
+            label.config(text=self._played_stats_text())
+        except Exception:
+            pass
+
+    def _reset_played_detail(self):
+        self.current_played_idx = None
+        panel = self.played_panel
+        panel["detail_title"].config(text=self.t("select_hint"))
+        panel["detail_info"].config(text="")
+        panel["detail_tags"].config(text="")
+
+    def _reload_played_preserving_selection(self):
+        sel_key = sel_ts = None
+        if self.current_played_idx is not None \
+                and 0 <= self.current_played_idx < len(self.played_items):
+            entry = self.played_items[self.current_played_idx][0]
+            sel_key, sel_ts = entry.get("key"), entry.get("timestamp")
+        self._load_played()
+        self._played_loaded = True
+        if not self.played_items:
+            return
+        if sel_key is not None:
+            for i, (entry, _mod, _thumb) in enumerate(self.played_items):
+                if entry.get("key") == sel_key and entry.get("timestamp") == sel_ts:
+                    self._select_played(i)
+                    return
+        self._reset_played_detail()
+
+    def _refresh_after_play(self, preserve_selection=False):
+        try:
+            on_played = self.notebook.index(self.notebook.select()) == 1
+        except Exception:
+            on_played = False
+        if on_played:
+            if preserve_selection:
+                self._reload_played_preserving_selection()
+            else:
+                self._load_played()
+                self._played_loaded = True
+        else:
+            self._played_loaded = False
+            self._update_played_stats()
+        if self.mods_sort_mode == "played":
+            self._render_mod_rows()
+
+    def _poll_session_events(self):
+        updated = False
+        try:
+            while True:
+                self._session_events.get_nowait()
+                updated = True
+        except queue.Empty:
+            pass
+        if updated:
+            self._refresh_after_play(preserve_selection=True)
+        try:
+            self.root.after(500, self._poll_session_events)
+        except Exception:
+            pass
 
     def _on_filter_change(self):
         self._render_mod_rows(reset_scroll=True)
@@ -1025,33 +1226,29 @@ class ModLauncher:
             return
 
         selected = self._current_selection() if self._is_dirty() else None
-        errors = []
+        targets = []
         if delete_folder:
-            try:
-                shutil.rmtree(folder)
-            except Exception as e:
-                errors.append(str(e))
+            targets.append(folder)
         if mod_file.exists():
-            try:
-                mod_file.unlink()
-            except Exception as e:
-                errors.append(str(e))
+            targets.append(mod_file)
+        errors = send_to_recycle_bin(targets)
         if errors:
             messagebox.showerror(self.t("error_title"),
                                  self.t("delete_error").format("\n".join(errors)))
 
-        key = mod["key"]
-        profiles_changed = False
-        for pname, keys in self.profiles.items():
-            if key in keys:
-                self.profiles[pname] = [k for k in keys if k != key]
-                profiles_changed = True
-        if profiles_changed:
-            self.config["profiles"] = self.profiles
-            try:
-                save_config(self.config)
-            except Exception:
-                pass
+        if not mod_file.exists():
+            key = mod["key"]
+            profiles_changed = False
+            for pname, keys in self.profiles.items():
+                if key in keys:
+                    self.profiles[pname] = [k for k in keys if k != key]
+                    profiles_changed = True
+            if profiles_changed:
+                self.config["profiles"] = self.profiles
+                try:
+                    save_config(self.config)
+                except Exception:
+                    pass
 
         self._played_loaded = False
         self._load_mods()
@@ -1073,6 +1270,10 @@ class ModLauncher:
         self.played_sort_combo.bind("<<ComboboxSelected>>", self._on_played_sort_change)
         self.played_sort_label = ttk.Label(played_top, text=self.t("sort_label"))
         self.played_sort_label.pack(side="right", padx=(0, 4))
+
+        self.played_stats_label = ttk.Label(parent, text="", style="Status.TLabel",
+                                            anchor="w")
+        self.played_stats_label.pack(fill="x", padx=10, pady=(0, 4))
 
         self.played_panel = self._build_panels(parent)
 
@@ -1338,6 +1539,7 @@ class ModLauncher:
         self.mods_sort_label.config(text=self.t("sort_label"))
         self.played_sort_label.config(text=self.t("sort_label"))
         self._refresh_sort_controls()
+        self._update_played_stats()
         self.btn_enable_all.config(text=self.t("enable_all"))
         self.btn_disable_all.config(text=self.t("disable_all"))
         self.profile_label.config(text=self.t("profiles"))
@@ -1486,26 +1688,32 @@ class ModLauncher:
                 return candidate
         return None
 
-    def _record_played(self, mod):
-        now = time.time()
+    def _record_played(self, mod, now=None):
+        if now is None:
+            now = time.time()
         hist = self._history()
         entry_key = os.path.basename(mod["filepath"])
         cached = self._store_thumbnail(entry_key, mod.get("thumbnail"))
         for e in hist:
-            if e.get("key") == entry_key:
+            if isinstance(e, dict) and e.get("key") == entry_key:
                 e["timestamp"] = now
                 e["name"] = mod["name"]
+                e.setdefault("duration", 0.0)
+                e.setdefault("sessions", 0)
                 if cached:
                     e["thumbnail"] = cached
-                return
+                return e
         entry = {
             "key": entry_key,
             "name": mod["name"],
             "timestamp": now,
+            "duration": 0.0,
+            "sessions": 0,
         }
         if cached:
             entry["thumbnail"] = cached
         hist.append(entry)
+        return entry
 
     def _cache_missing_thumbnails(self, mods_by_key):
         """Backs up thumbnails for history entries recorded before caching
@@ -1528,6 +1736,7 @@ class ModLauncher:
         if messagebox.askyesno(self.t("clear_history"),
                                self.t("no_played_detail")):
             self.config["play_history"] = []
+            self.config["play_sessions"] = []
             save_config(self.config)
             self._purge_thumbnails()
             self._played_loaded = False
@@ -1572,6 +1781,7 @@ class ModLauncher:
             mod = mods_by_key.get(e.get("key"))
             self.played_items.append((e, mod, self._resolve_thumbnail(e, mod)))
 
+        self._update_played_stats()
         if not self.played_items:
             panel["detail_title"].config(text=self.t("no_played"))
             panel["detail_info"].config(text=self.t("no_played_detail"))
@@ -1595,7 +1805,13 @@ class ModLauncher:
                     lbl = None
 
             name = entry.get("name") or os.path.splitext(entry["key"])[0]
-            sub = f"{self.t('played_at')}: {_format_time(entry.get('timestamp'))}"
+            sub_parts = [f"{self.t('played_at')}: {_format_time(entry.get('timestamp'))}"]
+            if self._entry_is_active(entry):
+                sub_parts.append(f"{self.t('duration_label')}: {self.t('stats_in_progress')}")
+            elif self._entry_duration(entry) > 0:
+                sub_parts.append(f"{self.t('duration_label')}: "
+                                 f"{_format_duration(self._entry_duration(entry))}")
+            sub = "  |  ".join(sub_parts)
             text_frame = tk.Frame(row, bg="#1a1a2e")
             text_frame.pack(side="left", fill="x", expand=True)
             name_lbl = tk.Label(text_frame, text=name, bg="#1a1a2e", fg="#e0e0e0",
@@ -1623,6 +1839,17 @@ class ModLauncher:
             panel["detail_title"].config(text=name)
 
             lines = [f"{self.t('played_at')}: {_format_time(entry.get('timestamp'))}"]
+            active = self._entry_is_active(entry)
+            if active:
+                dur_text = self.t("stats_in_progress")
+            elif self._entry_duration(entry) > 0:
+                dur_text = _format_duration(self._entry_duration(entry))
+            else:
+                dur_text = self.t("duration_none")
+            lines.append(f"{self.t('duration_label')}: {dur_text}")
+            sessions = self._entry_sessions(entry)
+            if sessions > 0:
+                lines.append(f"{self.t('sessions_label')}: {sessions}")
             if mod:
                 if mod["version"]:
                     lines.append(f"{self.t('version')}: {mod['version']}")
@@ -1668,37 +1895,83 @@ class ModLauncher:
         self._launch_exe(exe)
 
     def _launch_exe(self, exe):
+        started_at = time.time()
         try:
-            subprocess.Popen([str(exe)], cwd=str(exe.parent))
+            proc = subprocess.Popen([str(exe)], cwd=str(exe.parent))
         except Exception as e:
             messagebox.showerror(self.t("error_title"), self.t("launch_error").format(e))
             return
-        self._record_played_saved()
+        entries = self._record_played_saved(started_at, refresh=False)
+        session = {
+            "timestamp": started_at,
+            "started_at": started_at,
+            "mods": [entry.get("key") for entry in entries if entry.get("key")],
+            "entries": entries,
+        }
+        with self._config_lock:
+            self._active_sessions.append(session)
+        self._refresh_after_play()
+        threading.Thread(
+            target=self._monitor_game_session,
+            args=(proc, session, entries, started_at),
+            name="hoi4-playtime",
+        ).start()
 
-    def _record_played_saved(self):
-        """Records the mods in dlc_load.json as played after a successful launch."""
+    def _monitor_game_session(self, proc, session, entries, started_at):
+        try:
+            while proc.poll() is None:
+                time.sleep(PLAYTIME_POLL_INTERVAL)
+        except Exception:
+            pass
+        duration = max(0.0, time.time() - started_at)
+        self._finish_play_session(session, entries, duration)
+
+    def _finish_play_session(self, session, entries, duration):
+        duration = round(max(0.0, float(duration)), 2)
+        with self._config_lock:
+            try:
+                self._active_sessions.remove(session)
+            except ValueError:
+                pass
+            history = self.config.get("play_history", [])
+            for entry in entries:
+                if any(e is entry for e in history):
+                    entry["duration"] = self._entry_duration(entry) + duration
+                    entry["sessions"] = self._entry_sessions(entry) + 1
+            sessions = self.config.setdefault("play_sessions", [])
+            sessions.append({
+                "timestamp": session.get("timestamp", time.time()),
+                "duration": duration,
+                "mods": list(session.get("mods", [])),
+            })
+            try:
+                save_config(self.config)
+            except Exception:
+                pass
+        self._session_events.put(None)
+
+    def _record_played_saved(self, now=None, refresh=True):
+        """Records the mods in dlc_load.json as played after a successful launch.
+        Returns the list of history entries that were updated."""
+        if now is None:
+            now = time.time()
         mods_by_key = {mod["key"]: mod for mod in self.mods}
-        recorded = False
+        entries = []
         for key in sorted(self._saved_mods):
             mod = mods_by_key.get(key)
             if mod:
-                self._record_played(mod)
-                recorded = True
-        if not recorded:
-            return
-        try:
-            save_config(self.config)
-        except Exception:
-            pass
-        self._played_loaded = False
-        try:
-            if self.notebook.index(self.notebook.select()) == 1:
-                self._load_played()
-                self._played_loaded = True
-        except Exception:
-            pass
-        if self.mods_sort_mode == "played":
-            self._render_mod_rows()
+                entry = self._record_played(mod, now)
+                if entry is not None:
+                    entries.append(entry)
+        if entries:
+            try:
+                with self._config_lock:
+                    save_config(self.config)
+            except Exception:
+                pass
+        if refresh:
+            self._refresh_after_play()
+        return entries
 
     def _find_game_exe(self):
         raw = clean_path(self.game_path) if self.game_path else ""
