@@ -9,11 +9,11 @@
 
 **HOI4 Mod Launcher** es una alternativa ligera y portátil al launcher de
 Paradox para **Hearts of Iron IV**. Gestiona los mods instalados desde una
-interfaz oscura y sencilla: actívalos o desactívalos y ordénalos, guarda
-perfiles de mods, lanza el juego, mide el tiempo jugado y revisa el registro de
-errores. Es un único ejecutable autocontenido para Windows —sin necesidad de
-instalar Python— y guarda su configuración en `config.json` junto al
-ejecutable.
+interfaz sencilla con temas pergamino claro y oscuro: actívalos o desactívalos y
+ordénalos, guarda perfiles de mods, lanza el juego, mide el tiempo jugado y
+revisa el registro de errores. Es un único ejecutable autocontenido para
+Windows —sin necesidad de instalar Python— y guarda su configuración en
+`config.json` junto al ejecutable.
 
 ---
 
@@ -28,7 +28,7 @@ Python.
 <summary>Enlace de descarga directa</summary>
 
 [**HOI4.Mod.Launcher.exe**](https://github.com/AxAvier7/HOI4-Mod-Launcher/releases/latest/download/HOI4.Mod.Launcher.exe)
-(29.1 MB)
+(30.1 MB)
 
 </details>
 
@@ -55,7 +55,9 @@ La mayoría de las instalaciones funcionan sin tocar nada. Para cambiar algo:
    completa del ejecutable. Se comprueban automáticamente las ubicaciones
    habituales de Steam.
 4. Elige **Español** o **English**.
-5. Pulsa **Aplicar**.
+5. Elige el tema: **Pergamino Claro** (claro, por defecto) o **Pergamino
+   Oscuro**.
+6. Pulsa **Aplicar**.
 
 ---
 
@@ -77,7 +79,10 @@ La mayoría de las instalaciones funcionan sin tocar nada. Para cambiar algo:
 - **Historial y errores** — Jugados registra mods, tiempo jugado, sesiones y el
   mod más jugado; Errores lee, filtra, agrupa y exporta `error.log` con
   etiquetas de mod.
-- **Interfaz** — inglés y español, tema oscuro y diseño redimensionable.
+- **Interfaz** — inglés y español, temas pergamino claro y oscuro (*Pergamino
+  Claro* / *Pergamino Oscuro*), diseño de lista y detalles lado a lado con la
+  lista de mods a la izquierda y los detalles a la derecha, y ventana
+  redimensionable.
 
 ---
 
@@ -113,9 +118,9 @@ Ese es el mismo archivo que lee el juego para decidir qué mods cargar, así que
 los mods se comportan exactamente como si se activaran desde el launcher
 oficial. Para volver al juego vanilla, elimina `dlc_load.json`.
 
-Las preferencias del launcher (rutas, idioma), los perfiles de mods guardados,
-el historial de mods jugados y las estadísticas de tiempo jugado se guardan en
-`config.json` junto al ejecutable. Borrarlo reinicia la configuración y
+Las preferencias del launcher (rutas, idioma, tema), los perfiles de mods
+guardados, el historial de mods jugados y las estadísticas de tiempo jugado se
+guardan en `config.json` junto al ejecutable. Borrarlo reinicia la configuración y
 estadísticas del launcher, no las del juego.
 
 **Uso con otros launchers:** ambos escriben `dlc_load.json`, así que evita
@@ -134,7 +139,7 @@ que guarde.
 - **El antivirus eliminó el ejecutable** — consulta la nota sobre SmartScreen
   de arriba.
 - **Falta la miniatura** — algunos mods no incluyen `thumbnail.png`; se muestra
-  el nombre sin imagen.
+  un marcador redondeado con las iniciales del mod.
 
 ---
 

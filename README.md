@@ -1,8 +1,8 @@
 # HOI4 Mod Launcher
 
 A lightweight alternative mod launcher for **Hearts of Iron IV**. Enable and
-disable your mods from a clean dark-themed interface, without the official
-Paradox launcher.
+disable your mods from a clean parchment-styled interface with light and dark
+themes, without the official Paradox launcher.
 
 [![Download](https://img.shields.io/badge/download-latest%20release-blue)](https://github.com/AxAvier7/HOI4-Mod-Launcher/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)](https://github.com/AxAvier7/HOI4-Mod-Launcher/releases/latest)
@@ -12,11 +12,11 @@ Paradox launcher.
 ## Summary
 
 **HOI4 Mod Launcher** is a lightweight, portable alternative to the Paradox
-launcher for **Hearts of Iron IV**. Manage installed mods from a clean dark
-interface: enable/disable and sort them, save mod profiles, launch the game,
-track playtime and review the error log. It is a single self-contained Windows
-executable — no Python install needed — and stores its settings in
-`config.json` next to the exe.
+launcher for **Hearts of Iron IV**. Manage installed mods from a clean
+interface with light and dark parchment themes: enable/disable and sort them,
+save mod profiles, launch the game, track playtime and review the error log. It
+is a single self-contained Windows executable — no Python install needed — and
+stores its settings in `config.json` next to the exe.
 
 ---
 
@@ -30,7 +30,7 @@ Get **`HOI4.Mod.Launcher.exe`** from the
 <summary>Direct download link</summary>
 
 [**HOI4.Mod.Launcher.exe**](https://github.com/AxAvier7/HOI4-Mod-Launcher/releases/latest/download/HOI4.Mod.Launcher.exe)
-(29.1 MB)
+(30.1 MB)
 
 </details>
 
@@ -54,7 +54,9 @@ Most installs work out of the box. To change something:
 3. Set the **Game path** — folder containing `hoi4.exe` or the full exe path.
    Common Steam locations are checked automatically.
 4. Pick **English** or **Spanish**.
-5. Click **Apply**.
+5. Pick the theme: **Pergamino Claro** (light, default) or **Pergamino Oscuro**
+   (dark).
+6. Click **Apply**.
 
 ---
 
@@ -74,7 +76,9 @@ Most installs work out of the box. To change something:
 - **History and errors** — Played records mods, playtime, sessions and the
   most-played mod; Errors reads, filters, groups and exports `error.log` with
   mod tags.
-- **Interface** — English and Spanish, dark theme and resizable layout.
+- **Interface** — English and Spanish, light and dark parchment themes
+  (*Pergamino Claro* / *Pergamino Oscuro*), master-detail layout with a mod
+  list on the left and details on the right, and a resizable window.
 
 ---
 
@@ -109,9 +113,9 @@ That is the same file the game reads to decide which mods to load, so mods
 behave exactly as if enabled from the official launcher. To return to vanilla,
 delete `dlc_load.json`.
 
-Launcher preferences (paths, language), saved mod profiles, played-mods history
-and playtime statistics are stored in `config.json` next to the executable.
-Deleting it resets the launcher's settings and stats, not the game.
+Launcher preferences (paths, language, theme), saved mod profiles, played-mods
+history and playtime statistics are stored in `config.json` next to the
+executable. Deleting it resets the launcher's settings and stats, not the game.
 
 **Using with other launchers:** both write `dlc_load.json`, so avoid toggling
 the same mods in both at once — the last program to save wins.
@@ -125,8 +129,8 @@ the same mods in both at once — the last program to save wins.
 - **"Game not found"** — set the game path in Settings to the folder containing
   `hoi4.exe`.
 - **Antivirus deleted the exe** — see the SmartScreen note above.
-- **Thumbnail missing** — some mods don't ship a `thumbnail.png`; the name is
-  shown without an image.
+- **Thumbnail missing** — some mods don't ship a `thumbnail.png`; a rounded
+  placeholder with the mod's initials is shown instead.
 
 ---
 
