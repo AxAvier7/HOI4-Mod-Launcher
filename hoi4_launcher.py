@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox, simpledialog
+from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from PIL import Image, ImageTk
 
@@ -75,6 +75,7 @@ LOCALES = {
         "browse_docs_title": "Seleccionar carpeta de documentos HOI4",
         "browse_game_title": "Seleccionar carpeta del juego HOI4",
         "apply": "Aplicar",
+        "cancel": "Cancelar",
         "language": "Idioma:",
         "version": "Version",
         "supported": "Soportado",
@@ -175,6 +176,7 @@ LOCALES = {
         "browse_docs_title": "Select HOI4 documents folder",
         "browse_game_title": "Select HOI4 game folder",
         "apply": "Apply",
+        "cancel": "Cancel",
         "language": "Language:",
         "version": "Version",
         "supported": "Supported",
@@ -931,9 +933,61 @@ class ModLauncher:
             messagebox.showinfo(self.t("profile_applied_title"),
                                 self.t("profile_applied_msg").format(name, len(missing)))
 
+    def _prompt_profile_name(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title(self.t("profile_save_title"))
+        dialog.configure(bg="#1a1a2e")
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        width, height = 500, 250
+        self.root.update_idletasks()
+        x = self.root.winfo_rootx() + max(0, (self.root.winfo_width() - width) // 2)
+        y = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - height) // 2)
+        dialog.geometry(f"{width}x{height}+{x}+{y}")
+
+        result = {"name": None}
+        name_var = tk.StringVar()
+
+        def confirm(_event=None):
+            result["name"] = name_var.get()
+            dialog.destroy()
+
+        def cancel(_event=None):
+            dialog.destroy()
+
+        body = tk.Frame(dialog, bg="#1a1a2e")
+        body.pack(fill="both", expand=True, padx=26, pady=(24, 20))
+
+        tk.Label(body, text=self.t("profile_name_prompt"), bg="#1a1a2e",
+                 fg="#e0e0e0", font=("Segoe UI", 13, "bold")).pack(anchor="w")
+        entry = tk.Entry(body, textvariable=name_var, bg="#16213e", fg="#ffffff",
+                         insertbackground="#ffffff", relief="flat",
+                         font=("Segoe UI", 14), highlightthickness=2,
+                         highlightbackground="#0f3460", highlightcolor="#e94560")
+        entry.pack(fill="x", pady=(12, 22), ipady=8)
+
+        buttons = tk.Frame(body, bg="#1a1a2e")
+        buttons.pack(side="bottom", fill="x")
+        tk.Button(buttons, text=self.t("save"), command=confirm,
+                  bg="#e94560", fg="#ffffff", activebackground="#ff5b78",
+                  activeforeground="#ffffff", font=("Segoe UI", 11, "bold"),
+                  relief="flat", padx=28, pady=10, cursor="hand2").pack(side="right")
+        tk.Button(buttons, text=self.t("cancel"), command=cancel,
+                  bg="#0f3460", fg="#e0e0e0", activebackground="#1a4a8a",
+                  activeforeground="#ffffff", font=("Segoe UI", 11, "bold"),
+                  relief="flat", padx=24, pady=10, cursor="hand2").pack(
+                      side="right", padx=(0, 10))
+
+        dialog.protocol("WM_DELETE_WINDOW", cancel)
+        dialog.bind("<Return>", confirm)
+        dialog.bind("<Escape>", cancel)
+        dialog.grab_set()
+        entry.focus_set()
+        dialog.wait_window()
+        return result["name"]
+
     def _save_profile_dialog(self):
-        name = simpledialog.askstring(self.t("profile_save_title"),
-                                      self.t("profile_name_prompt"), parent=self.root)
+        name = self._prompt_profile_name()
         if name is None:
             return
         name = name.strip()
